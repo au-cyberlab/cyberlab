@@ -1,0 +1,5 @@
+labs: # systems are the subnets that we want.
+  web: # This subnet should include email and kafka
+    systems:
+      - system: email
+      - system: minibus

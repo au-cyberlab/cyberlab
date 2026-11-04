@@ -1,0 +1,7 @@
+interface {{ tunnel.tunnel }} vrf {{ tunnel.group }}
+ ip ospf network point-to-point
+ ip ospf area 0
+exit
+router ospf vrf {{ tunnel.group }}
+ ospf router-id {{ ansible_host }}
+exit

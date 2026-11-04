@@ -1,0 +1,28 @@
+- name: Install passlib
+  ansible.builtin.shell: pip install passlib
+  delegate_to: localhost
+
+- name: Create alice user
+  ansible.builtin.user:
+    name: alice
+    password: "{{ 'password' | password_hash('sha512') }}"
+    shell: /bin/bash
+    create_home: true
+
+- name: Enable SSH password login
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: 'PasswordAuthentication yes'
+
+    #SSH
+- name: Enable keyboard interactive auth
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?KbdInteractiveAuthentication'
+    line: 'KbdInteractiveAuthentication yes'
+
+- name: Restart SSH
+  ansible.builtin.service:
+    name: ssh
+    state: restarted

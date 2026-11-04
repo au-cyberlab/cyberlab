@@ -1,0 +1,12 @@
+- name: Slurp subnet
+  ansible.builtin.slurp:
+    src: "/home/{{ os_user }}/{{ item }}"
+  register: subnet_file
+
+- name: Set subnet fact
+  ansible.builtin.set_fact:
+    allowed_subnet: "{{ subnet_file.content | b64decode }}"
+
+- name: Set route
+  ansible.builtin.shell:
+    cmd: "iptables -A FORWARD -s {{ last_subnet }} -i wg0 -d {{ allowed_subnet }} -j ACCEPT"

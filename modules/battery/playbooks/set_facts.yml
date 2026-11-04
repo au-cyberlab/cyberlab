@@ -1,0 +1,16 @@
+---
+- name: Build Power System integration endpoint
+  ansible.builtin.set_fact:
+    battery_power_system_server_host: "{{ groups['power_system'][0]}}"
+    battery_power_system_url_host: >-
+      {{
+        (
+          hostvars[groups['power_system'][0]].uri | default([])
+          | selectattr('port', 'undefined')
+          | map(attribute='name')
+          | list
+          | first
+        )
+        | default(hostvars[groups['power_system'][0]].ansible_host, true)
+      }}
+    battery_power_system_url_port: "{{ hostvars[groups['power_system'][0]].power_system_port | default(9003) }}"

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CyberLab Notice Board</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='forum.css') }}">
+</head>
+<body>
+  <header class="frame-top">
+    <h1>Notice Board</h1>
+    <button id="new-note-btn" class="btn btn-primary" type="button">+ Pin a new note</button>
+  </header>
+
+  <main id="board" class="board" aria-live="polite">
+    <p id="empty" class="empty" hidden>Nothing pinned yet. Be the first to pin a note!</p>
+  </main>
+
+  <!-- New thread -->
+  <dialog id="new-note-dialog" class="paper-dialog">
+    <form id="new-note-form" class="paper" method="dialog">
+      <span class="pin pin-red" aria-hidden="true"></span>
+      <h2>Pin a new note</h2>
+      <label>Your name
+        <input name="username" maxlength="50" required autocomplete="nickname">
+      </label>
+      <label>Message
+        <textarea name="content" rows="6" maxlength="5000" required></textarea>
+      </label>
+      <p class="form-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Pin it</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Thread view -->
+  <dialog id="thread-dialog" class="paper-dialog">
+    <div class="paper thread">
+      <span class="pin pin-blue" aria-hidden="true"></span>
+      <button type="button" class="close-x" data-close aria-label="Close">&times;</button>
+      <article id="thread-post" class="thread-post"></article>
+      <h3 id="replies-heading">Replies</h3>
+      <ol id="thread-replies" class="replies"></ol>
+      <form id="reply-form" class="reply-form">
+        <h3>Add a reply</h3>
+        <label>Your name
+          <input name="username" maxlength="50" required autocomplete="nickname">
+        </label>
+        <label>Message
+          <textarea name="content" rows="3" maxlength="5000" required></textarea>
+        </label>
+        <p class="form-error" role="alert"></p>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Reply</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='forum.js') }}"></script>
+</body>
+</html>

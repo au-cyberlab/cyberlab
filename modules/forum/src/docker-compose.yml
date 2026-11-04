@@ -1,0 +1,15 @@
+services:
+  forum:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cyberlab-forum:latest
+    container_name: cyberlab-forum
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - forum_data:/data
+
+volumes:
+  forum_data:

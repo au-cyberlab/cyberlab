@@ -1,0 +1,83 @@
+name: Merge to Main
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+
+jobs:
+  auto-tag:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          token: ${{ secrets.MERGE_PAT }}
+
+      - name: Compute and push tag
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+
+          mapfile -t LABELS < <(jq -r '.[]' <<< "$PR_LABELS")
+          has_label() {
+            local target="$1"
+            for l in "${LABELS[@]}"; do
+              [ "$l" = "$target" ] && return 0
+            done
+            return 1
+          }
+
+          BREAKING=false
+          PATCH_LABEL=false
+          if has_label "breaking"; then BREAKING=true; fi
+          if has_label "patch"; then PATCH_LABEL=true; fi
+
+          if $BREAKING && $PATCH_LABEL; then
+            echo "::error::PR has both 'breaking' and 'patch' labels — they can't both apply."
+            exit 1
+          fi
+
+          LAST_TAG=$(git describe --tags "$(git rev-list --tags --max-count=1)" 2>/dev/null || echo "")
+          echo "Latest tag: ${LAST_TAG:-<none>}"
+
+          if [ -z "$LAST_TAG" ]; then
+            MAJOR=0
+            MINOR=1
+            PATCH=0
+          else
+            VERSION=${LAST_TAG#v}
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+            if $BREAKING; then
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+            elif $PATCH_LABEL; then
+              PATCH=$((PATCH + 1))
+            else
+              MINOR=$((MINOR + 1))
+              PATCH=0
+            fi
+          fi
+
+          NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          echo "New tag: $NEW_TAG"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          for old in $(git tag --points-at HEAD); do
+            echo "Removing pre-existing tag $old from merge commit"
+            git tag -d "$old"
+            git push origin ":refs/tags/$old"
+          done
+
+          git tag "$NEW_TAG"
+          git push origin "$NEW_TAG"

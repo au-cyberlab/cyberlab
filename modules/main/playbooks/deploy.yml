@@ -1,0 +1,2 @@
+- name: Install Dependencies for DNS
+  ansible.builtin.import_playbook: ./dns-packages.yml

@@ -1,0 +1,9 @@
+- name: Set power system facts for battery
+  ansible.builtin.include_tasks:
+    file: set_facts.yml
+  run_once: true
+
+- name: Install battery system
+  ansible.builtin.include_tasks:
+    file: install.yml
+  when: "'server' == role"

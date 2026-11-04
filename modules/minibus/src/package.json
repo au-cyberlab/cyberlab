@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@clerk/clerk-react": "^5.43.0",
+    "@clerk/nextjs": "^6.31.3",
+    "curl": "^0.1.4",
+    "mongoose": "^8.17.2"
+  }
+}

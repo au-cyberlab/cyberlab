@@ -1,0 +1,17 @@
+jumpbox:
+  name: Jumpbox
+  role: Jumpbox
+  size: 40
+  os:
+    image: ubuntu-22.04
+  type:
+    aws: t3.large
+
+ansible:
+  name: Ansible
+  role: Ansible
+  size: 20
+  os:
+    image: ubuntu-22.04
+  type:
+    aws: t3.large

@@ -1,0 +1,111 @@
+- name: Create EXPO-IT installation directory
+  ansible.builtin.file:
+    path: "{{ repo_folder }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create EXPO-IT configuration directory
+  ansible.builtin.file:
+    path: "{{ repo_folder }}/config"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render EXPO-IT team catalogue
+  ansible.builtin.template:
+    src: templates/variables.yaml.j2
+    dest: "{{ repo_folder }}/config/variables.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render EXPO-IT participant page settings
+  ansible.builtin.template:
+    src: templates/operator.yaml.j2
+    dest: "{{ repo_folder }}/config/operator.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render EXPO-IT scoring settings
+  ansible.builtin.template:
+    src: templates/scoring.yaml.j2
+    dest: "{{ repo_folder }}/config/scoring.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - expo_scoring_starting_points is defined
+    - expo_scoring_penalties is defined
+
+- name: Load EXPO-IT image from S3
+  ansible.builtin.include_tasks:
+    file: s3_load.yml
+
+- name: Render EXPO-IT Compose configuration
+  ansible.builtin.template:
+    src: templates/compose.yaml.j2
+    dest: "{{ repo_folder }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render EXPO-IT runtime environment
+  ansible.builtin.template:
+    src: templates/runtime.env.j2
+    dest: "{{ repo_folder }}/runtime.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Copy EXPO-IT example account helper
+  ansible.builtin.copy:
+    src: files/bootstrap_example_users.py
+    dest: "{{ repo_folder }}/config/bootstrap_example_users.py"
+    owner: root
+    group: root
+    mode: "0644"
+  when: expo_example_users | length > 0
+
+- name: Start EXPO-IT service
+  ansible.builtin.command:
+    cmd: docker compose -f compose.yaml up -d --pull never
+    chdir: "{{ repo_folder }}"
+  register: expo_compose_up
+  changed_when: "'Started' in expo_compose_up.stdout or 'Recreated' in expo_compose_up.stdout or 'Created' in expo_compose_up.stdout"
+
+- name: Wait for EXPO-IT health endpoint
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/healthz
+    status_code: 200
+  register: expo_health
+  until: expo_health.status == 200
+  retries: 30
+  delay: 2
+
+- name: Create missing EXPO-IT example accounts
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - -f
+      - compose.yaml
+      - exec
+      - -T
+      - web
+      - python
+      - /config/expo-it/bootstrap_example_users.py
+    chdir: "{{ repo_folder }}"
+    stdin: "{{ expo_example_users | to_json }}"
+  register: expo_example_users_created
+  changed_when: "'Created 0 example users' not in expo_example_users_created.stdout"
+  when: expo_example_users | length > 0
+  no_log: true
+
+- name: Report EXPO-IT internal URL
+  ansible.builtin.debug:
+    msg: "EXPO-IT: http://{{ ansible_host }}:8080"

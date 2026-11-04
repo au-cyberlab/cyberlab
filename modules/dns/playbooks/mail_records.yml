@@ -1,0 +1,43 @@
+- name: Find env of email server
+  ansible.builtin.set_fact:
+    env: "{{ hostvars[groups[mail+'_env'][0]]['email_server'] | default(hostvars['dns_server']['email']['default'], 'true') }}"
+
+- name: Find email server in env
+  ansible.builtin.set_fact:
+    server: "{{ item }}"
+  loop: "{{ groups['email'] }}"
+  when:
+    - "'server' == hostvars[item]['role']"
+    - "env in item"
+
+- name: Set uri
+  ansible.builtin.set_fact:
+    email_uri: "{{ hostvars[server]['main_uri'] }}"
+
+- name: Push MX record
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "{{ item }}.{{ mail }} IN MX 10 {{ email_uri }}"
+  loop: "{{ hostvars[groups[mail+'_env'][0]]['child_envs'] }}"
+
+- name: Push CNAME record
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "{{ item }}.{{ mail }} IN CNAME {{ email_uri }}"
+  loop: "{{ hostvars[groups[mail+'_env'][0]]['child_envs'] }}"
+
+- name: Write SPF TXT record
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: '{{ item }}.{{ mail }} IN TXT "v=spf1 mx a -all"'
+  loop: "{{ hostvars[groups[mail+'_env'][0]]['child_envs'] }}"
+
+- name: Write DMARC TXT record
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: '_dmarc.{{ item }}.{{ mail }} IN TXT "v=DMARC1; p=reject; rua=mailto:mailauth-reports@{{ mail }}.mail"'
+  loop: "{{ hostvars[groups[mail+'_env'][0]]['child_envs'] }}"

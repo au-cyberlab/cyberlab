@@ -1,0 +1,17 @@
+version: 1.0
+kind: system
+dependencies:
+  installer:
+    docker: latest
+    github: latest
+
+  system:
+    external:
+      power_system: latest
+
+  package:
+    ca-certificates: latest
+    curl: latest
+    gnupg: latest
+    lsb-release: latest
+    apt-transport-https: latest

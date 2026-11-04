@@ -1,0 +1,10 @@
+version: 1.0
+kind: system
+dependencies:
+  package:
+    git: latest
+
+  installer:
+    kubernetes: latest
+    github: latest
+    wazuh-agent: latest

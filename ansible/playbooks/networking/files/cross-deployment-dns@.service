@@ -1,0 +1,14 @@
+[Unit]
+Description=Cross-deployment DNS for group %i
+After=cross-deployment-tunnels.service network-online.target
+Wants=network-online.target
+
+[Service]
+# Running inside the group's VRF means it only receives queries that arrive
+# through that group's tunnels.
+ExecStart=/usr/sbin/ip vrf exec %i /usr/bin/coredns -conf /etc/cyberlab/cross-deployment/dns/%i.Corefile
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

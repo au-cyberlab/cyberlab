@@ -1,0 +1,29 @@
+
+- name: Copy wazuh package to agents
+  ansible.builtin.copy:
+    src: ~/modules/wazuh/
+    dest: ~/wazuh
+
+- name: Copy ossec.conf
+  ansible.builtin.copy:
+    src: "/home/{{ hostvars['ansible_machine']['os_user'] }}/wazuh_confs/base-{{ item }}-ossec.temp"
+    dest: "/home/{{ os_user }}/ossec.temp"
+  when: hostvars[item]['role'] == 'master'
+  loop: "{{ groups['wazuh'] }}"
+
+- name: Setup wazuh agents
+  ansible.builtin.include_tasks:
+    file: ~/modules/wazuh-agent/playbooks/deploy.yml
+
+- name: Populate ossec.conf
+  ansible.builtin.shell:
+    cmd: sed 's/AGENT_NAME/'{{ machine }}-agent'/g' ossec.temp > ossec.conf
+- name: Copy ossec.conf to target folder
+  ansible.builtin.copy:
+    src: "/home/{{ os_user }}/ossec.conf"
+    dest: /var/ossec/etc/ossec.conf
+    remote_src: true
+- name: Restart wazuh-agent
+  ansible.builtin.systemd:
+    state: restarted
+    name: wazuh-agent

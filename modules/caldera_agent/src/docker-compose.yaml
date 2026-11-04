@@ -1,0 +1,10 @@
+services:
+  agent:
+    image: attacker
+    container_name: attacker
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    network_mode: host

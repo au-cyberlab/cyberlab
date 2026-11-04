@@ -1,0 +1,19 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+   name: wazuh-manager-rules
+   namespace: wazuh
+data:
+   ssh_rules.xml: |
+     <group name="syslog,sshd,">
+       <rule id="5715" level="3" overwrite="yes">
+         <match>^Accepted|authenticated.$</match>
+         <description>SSH success: into $(dstuser) from $(srcip) on port $(srcport)</description>
+         <mitre>
+           <id>T1078</id>
+           <id>T1021</id>
+         </mitre>
+         <group>authentication_success,gdpr_IV_32.2,gpg13_7.1,gpg13_7.2,hipaa_164.312.b,nist_800_53_AU.14,nist_800_53_AC.7,pci_dss_10.2.5,tsc_CC6.8,tsc_CC7.2,tsc_CC7.3,</group>
+       </rule>
+     </group>

@@ -1,0 +1,6 @@
+environment_vars:
+  app_dir: /opt/email_simulator
+  email_simulator: true
+  email_simulator_mail_account: admin@email.web.mail
+  email_simulator_mail_password: web_email_mail
+  email_simulator_recipient: admin@email.web.mail

@@ -1,0 +1,17 @@
+attacker:
+  name: attacker
+  role: attacker
+  size: 40
+  type:
+    aws: t3.large
+  os:
+    type: ubuntu-22.04
+
+victim:
+  name: victim
+  role: victim
+  size: 30
+  type:
+    aws: t3.medium
+  os:
+    image: ubuntu-22.04

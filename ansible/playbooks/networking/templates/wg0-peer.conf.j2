@@ -1,0 +1,5 @@
+# Managed by Ansible for {{ hostvars['main_jumpbox']['vpn']['peer_name'] }}
+[Peer]
+# {{ hostvars['main_jumpbox']['vpn']['peer_name'] }}
+PublicKey = {{ hostvars['main_jumpbox']['vpn']['peers'][0]['public_key'] }}
+AllowedIPs = {{ hostvars['main_jumpbox']['vpn']['peers'][0]['vpn_ip'] }}/32

@@ -1,0 +1,42 @@
+# Runs when this deployment is in a cross-deployment group. Its own names are
+# also answered as <name>.<dns_name>.lab, and every other deployment name
+# (dns_names, from network_connections.deployment_dns_names) goes through the
+# tunnel to the cross-deployment router, which only knows this group's members.
+# The blocks live in their own file, so whoever rebuilds the Corefile (this
+# module or dnssec) only has to keep the import line.
+- name: Read this deployment's end of the cross-deployment tunnel
+  ansible.builtin.slurp:
+    src: /etc/cyberlab/cross-deployment/member.json
+  delegate_to: local_jumpbox
+  become: true
+  register: cross_member
+  failed_when: false
+
+- name: Write the cross-deployment server blocks
+  ansible.builtin.copy:
+    dest: /etc/coredns/cross-deployment.conf
+    mode: "0644"
+    content: |
+      {{ own_name }}.lab:53 {
+        rewrite name suffix .{{ own_name }}.lab. .lab. answer auto
+        forward . 127.0.0.1
+        log
+      }
+      {% for name in all_names if name != own_name %}{{ name }}.lab:53 {% endfor %}{
+        forward . {{ router_peer }}
+        log
+      }
+  vars:
+    own_name: "{{ hostvars['ansible_machine']['cross_deployment_router']['dns_name'] }}"
+    all_names: "{{ hostvars['ansible_machine']['cross_deployment_router']['dns_names'] }}"
+    router_peer: "{{ (cross_member.content | b64decode | from_json).peer | default('') }}"
+  when:
+    - cross_member.content is defined
+    - router_peer | length > 0
+  register: cross_blocks
+
+- name: Load the cross-deployment server blocks from the Corefile
+  ansible.builtin.lineinfile:
+    path: /etc/coredns/Corefile
+    line: import /etc/coredns/cross-deployment.conf
+  when: cross_blocks is not skipped

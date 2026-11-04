@@ -1,0 +1,15 @@
+environment_vars:
+  client_build: false
+  frontend_dev_enabled: true
+  frontend_port: 5173
+  backend_enabled: true
+  server_vulnerable_sqli_mode: true
+  server_vulnerable_mode: true
+  client_vulnerable_ui_mode: true
+  vite_currency: "$"
+  # --- Required/Recommended overrides ---
+  jwt_secret: "CHANGE_ME_generate_a_strong_secret"
+  vite_base_url: "http://localhost:3000/api"
+  # Paths and repo
+  project_dir: "/home/{{ os_user }}/Cyber_Minibus"
+  mongodb_port: 27017

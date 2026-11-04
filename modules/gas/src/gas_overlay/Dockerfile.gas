@@ -1,0 +1,54 @@
+FROM python:3.11-slim
+
+WORKDIR /workdir
+
+COPY . /workdir
+
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    autoconf \
+    automake \
+    libtool \
+    flex \
+    bison \
+    pkg-config \
+    libmodbus-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir Flask==2.3.3 pymodbus==3.6.9
+
+# Build the OpenPLC ST compiler.
+RUN cd /workdir/utils/matiec_src \
+    && autoreconf -i \
+    && ./configure \
+    && make
+
+# Prepare OpenPLC compile dependencies for the gas PLC program.
+RUN cp /workdir/utils/matiec_src/iec2c /workdir/webserver/iec2c \
+    && chmod +x /workdir/webserver/iec2c \
+    && echo none > /workdir/webserver/scripts/ethercat \
+    && rm -rf /workdir/webserver/lib \
+    && ln -s ../utils/matiec_src/lib /workdir/webserver/lib \
+    && cp /workdir/utils/matiec_src/lib/C/*.h /workdir/webserver/core/ \
+    && g++ /workdir/utils/glue_generator_src/glue_generator.cpp -o /workdir/webserver/core/glue_generator \
+    && chmod +x /workdir/webserver/core/glue_generator \
+    && rm -f /workdir/webserver/core/dnp3.cpp \
+    && rm -f /workdir/webserver/core/enip.cpp \
+    && rm -f /workdir/webserver/core/pccc.cpp \
+    && rm -f /workdir/webserver/core/modbus_master.cpp \
+    && rm -f /workdir/webserver/core/debug.cpp \
+    && sed -i 's/div_t /ldiv_t /g; s/= div(/= ldiv(/g' /workdir/webserver/core/iec_std_lib.h \
+    && sed -i 's/div_t /ldiv_t /g; s/= div(/= ldiv(/g' /workdir/utils/matiec_src/lib/C/iec_std_lib.h \
+    && chmod +x /workdir/webserver/scripts/compile_program_gas.sh
+
+# Compile the gas PLC control program through the OpenPLC build chain.
+RUN cd /workdir/webserver \
+    && ./scripts/change_hardware_layer.sh blank_linux \
+    && ./scripts/compile_program_gas.sh gas_control.st \
+    && test -x /workdir/webserver/core/openplc
+
+WORKDIR /workdir/webserver
+
+EXPOSE 5001 43628
+
+CMD ["sh", "./start_gas_system.sh"]

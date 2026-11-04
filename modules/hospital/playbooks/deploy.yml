@@ -1,0 +1,5 @@
+---
+- name: Deploy Hospital
+  ansible.builtin.include_tasks:
+    file: ./install.yml
+  when: "'master' == role"

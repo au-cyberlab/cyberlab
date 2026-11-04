@@ -1,0 +1,3 @@
+- name: Deploy power system
+  ansible.builtin.include_tasks: install.yml
+  when: "'server' == role"

@@ -1,0 +1,148 @@
+---
+- name: Install Node.js 20.x repo
+  ansible.builtin.shell: |
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Install Node.js
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+
+- name: Ensure server .env from template
+  ansible.builtin.template:
+    src: templates/server.env.j2
+    dest: "{{ repo_folder }}/src/server/.env"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Restart backend service
+  ansible.builtin.systemd:
+    name: minibus-server
+    state: restarted
+  ignore_errors: true
+  when: backend_enabled
+
+
+- name: Ensure client .env from template
+  ansible.builtin.template:
+    src: templates/client.env.j2
+    dest: "{{ repo_folder }}/src/client/.env"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Restart frontend dev service
+  ansible.builtin.systemd:
+    name: minibus-frontend-dev
+    state: restarted
+  ignore_errors: true
+  when: frontend_dev_enabled
+
+- name: Install server dependencies (npm install)
+  become_user: "{{ os_user }}"
+  ansible.builtin.shell: npm install --no-progress --omit=dev
+  args:
+    chdir: "{{ repo_folder }}/src/server"
+
+- name: Install client dependencies (npm install)
+  become_user: "{{ os_user }}"
+  ansible.builtin.shell: npm install --no-progress
+  args:
+    chdir: "{{ repo_folder }}/src/client"
+
+- name: Install systemd unit for Vite dev (optional)
+  when: frontend_dev_enabled
+  block:
+    - name: Install frontend dev systemd unit
+      ansible.builtin.template:
+        src: templates/minibus-frontend-dev.service.j2
+        dest: /etc/systemd/system/minibus-frontend-dev.service
+        mode: "0644"
+
+    - name: Restart frontend dev service
+      ansible.builtin.systemd:
+        name: minibus-frontend-dev
+        state: restarted
+      when: frontend_dev_enabled
+
+    - name: Reload systemd (frontend)
+      ansible.builtin.systemd:
+        daemon_reload: yes
+
+    - name: Enable and start frontend dev service
+      ansible.builtin.systemd:
+        name: minibus-frontend-dev
+        enabled: yes
+        state: started
+
+- name: Build client
+  when: client_build
+  become_user: "{{ os_user }}"
+  ansible.builtin.shell: npm run build
+  args:
+    chdir: "{{ repo_folder }}/src/client"
+  become_user: "{{ os_user }}"
+
+- name: Bring up MongoDB via Docker Compose
+  ansible.builtin.shell: docker compose up -d
+  args:
+    chdir: "{{ repo_folder }}/src/"
+
+- name: Wait for Mongo port to be open
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ mongodb_port }}"
+    delay: 2
+    timeout: 60
+
+- name: Seed database once
+  become_user: "{{ os_user }}"
+  ansible.builtin.shell: |
+    npm run seed && touch {{ repo_folder }}/src/.seeded
+  args:
+    chdir: "{{ repo_folder }}/src/server"
+    creates: "{{ repo_folder }}/src/.seeded"
+
+- name: Install systemd unit for backend
+  ansible.builtin.template:
+    src: templates/minibus-server.service.j2
+    dest: /etc/systemd/system/minibus-server.service
+    mode: "0644"
+  when: backend_enabled
+
+- name: Restart backend service
+  ansible.builtin.systemd:
+    name: minibus-server
+    state: restarted
+  when: backend_enabled
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: Enable and start backend service
+  ansible.builtin.systemd:
+    name: minibus-server
+    enabled: yes
+    state: started
+  when: backend_enabled
+
+- name: Apply pending service restarts before verification
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify backend is responding
+  ansible.builtin.shell: |
+    curl -sf http://localhost:3000 || true
+  register: backend_check
+  changed_when: false
+  failed_when: false
+  when: backend_enabled
+
+- name: Show backend check output
+  ansible.builtin.debug:
+    msg: "Backend check: {{ backend_check.stdout | default('') }}"
+  when: backend_enabled

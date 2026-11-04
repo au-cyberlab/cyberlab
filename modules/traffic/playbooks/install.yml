@@ -1,0 +1,119 @@
+---
+- name: Create application directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: '0755'
+  loop:
+    - "/home/{{ os_user }}/unity-traffic"
+    - "/tmp/unity-traffic"
+    - "/tmp/unity-traffic/commands"
+
+- name: Download API server tarball
+  ansible.builtin.get_url:
+    url: https://github.com/au-cyberlab/traffic-api/archive/refs/tags/v1.0.0.tar.gz
+    dest: "/home/{{ os_user }}/traffic-api-1.0.0.tgz"
+    mode: '0755'
+    checksum: sha256:6d611807d560d0dff6fc4d21513655656c67a628efbac6bb64141ebd15f9658a
+
+- name: Extract API server
+  ansible.builtin.unarchive:
+    src: "/home/{{ os_user }}/traffic-api-1.0.0.tgz"
+    dest: "/home/{{ os_user }}/"
+    remote_src: true
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: '0755'
+
+- name: Rename API server folder
+  ansible.builtin.shell:
+    cmd: "mv traffic-api-1.0.0 traffic-api"
+    chdir: "/home/{{ os_user }}"
+
+- name: Download Unity build files
+  ansible.builtin.get_url:
+    url: https://github.com/au-cyberlab/traffic-sim/releases/download/v1.0.0/traffic-sim-1.0.0.tgz
+    dest: "/home/{{ os_user }}/traffic-sim-1.0.0.tgz"
+    mode: '0755'
+    checksum: sha256:eacb91754dd2868b29dd4c331087cdb6effa9cb1bfa558081937a30d4f60c83a
+
+- name: Extract Unity build files
+  ansible.builtin.unarchive:
+    src: "/home/{{ os_user }}/traffic-sim-1.0.0.tgz"
+    dest: "/home/{{ os_user }}/unity-traffic/"
+    remote_src: true
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: '0755'
+
+- name: Make Unity executable
+  ansible.builtin.file:
+    path: "/home/{{ os_user }}/unity-traffic/server.x86_64"
+    mode: '0755'
+
+- name: Create startup script for Unity
+  ansible.builtin.copy:
+    dest: "/home/{{ os_user }}/unity-traffic/start.sh"
+    content: |
+      #!/bin/bash
+      cd /home/{{ os_user }}/unity-traffic
+      export LD_LIBRARY_PATH=/home/{{ os_user }}/unity-traffic:$LD_LIBRARY_PATH
+      ./server.x86_64 --debug
+    mode: '0755'
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+
+- name: Create systemd service for Unity
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/unity-traffic.service
+    content: |
+      [Unit]
+      Description=Unity Traffic System
+      After=network.target
+
+      [Service]
+      Type=simple
+      User={{ os_user }}
+      WorkingDirectory=/home/{{ os_user }}/unity-traffic
+      ExecStart=/home/{{ os_user }}/unity-traffic/start.sh
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: '0755'
+
+- name: Create systemd service for Flask API
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/traffic-api.service
+    content: |
+      [Unit]
+      Description=Traffic Management API
+      After=unity-traffic.service
+      Requires=unity-traffic.service
+
+      [Service]
+      Type=simple
+      User={{ os_user }}
+      WorkingDirectory=/home/{{ os_user }}/traffic-api
+      ExecStart=/usr/bin/python3 traffic_api.py
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: '0755'
+
+- name: Enable and start Unity service
+  ansible.builtin.systemd:
+    name: unity-traffic
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable and start API service
+  ansible.builtin.systemd:
+    name: traffic-api
+    enabled: true
+    state: started
+    daemon_reload: true

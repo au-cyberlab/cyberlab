@@ -1,0 +1,5 @@
+# Managed by Ansible for {{ hostvars['main_jumpbox']['vpn']['peer_name'] }}
+[Peer]
+# {{ lookup('ansible.builtin.env', 'WG_USER') }}
+PublicKey = {{ pubkey['content'] | b64decode }}
+AllowedIPs = {{ ip['content'] | b64decode }}

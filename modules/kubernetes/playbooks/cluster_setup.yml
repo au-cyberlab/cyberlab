@@ -1,0 +1,17 @@
+---
+- name: Label unlabelled nodes as worker nodes
+  when:
+    - "'master' in role"
+    - "worker_nodes is defined"
+  loop: "{{ worker_nodes }}"
+  ansible.builtin.shell: "/usr/local/bin/kubectl label node {{ item }} node-role.kubernetes.io/worker=worker"
+
+- name: Create flux-system namespace
+  when:
+    - "'master' in role"
+  ansible.builtin.shell: /usr/local/bin/kubectl create namespace flux-system --kubeconfig /home/{{ os_user }}/.kube/config
+
+- name: Apply sops_age_secret
+  when:
+    - "'master' in role"
+  ansible.builtin.shell: /usr/local/bin/kubectl apply -f /home/{{ os_user }}/.kube/sops-age-secret.yaml

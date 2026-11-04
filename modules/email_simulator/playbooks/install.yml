@@ -1,0 +1,45 @@
+
+- name: Install email simulator Python dependencies
+  ansible.builtin.pip:
+    requirements: "{{ repo_folder }}/src/requirements.txt"
+    state: present
+  become: true
+
+- name: Write email simulator runtime config
+  ansible.builtin.template:
+    src: templates/email_simulator_config.json.j2
+    dest: "{{ repo_folder }}/src/email_simulator_config.json"
+    owner: "{{ os_user | default('ubuntu') }}"
+    group: "{{ os_user | default('ubuntu') }}"
+    mode: "0600"
+  become: true
+
+- name: Create email simulator systemd service
+  ansible.builtin.template:
+    src: templates/email-simulator.service.j2
+    dest: /etc/systemd/system/email-simulator.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Enable and start email simulator service
+  ansible.builtin.systemd:
+    name: email-simulator
+    enabled: true
+    state: restarted
+    daemon_reload: true
+  become: true
+
+- name: Show deployment result
+  ansible.builtin.debug:
+    msg:
+      - "Email simulator MVP has been downloaded to {{ app_dir }}"
+      - "Runtime config written to {{ app_dir }}/email_simulator_config.json"
+      - "Email simulator service has been enabled and started as email-simulator"
+      - "To check service status manually, run:"
+      - "sudo systemctl status email-simulator"
+      - "To view service logs manually, run:"
+      - "sudo journalctl -u email-simulator -f"
+      - "To test demo mode manually, SSH into the machine and run:"
+      - "cd {{ app_dir }} && python3 email_simulation_mvp.py --mode demo"

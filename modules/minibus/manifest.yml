@@ -1,0 +1,15 @@
+version: 1.0
+kind: system
+dependencies:
+  package:
+    ca-certificates: latest
+    curl: latest
+    gnupg: latest
+    lsb-release: latest
+    apt-transport-https: latest
+    git: latest
+    unzip: latest
+
+  installer:
+    docker: latest
+    github: latest

@@ -1,0 +1,20 @@
+---
+- name: Wait for system to finish
+  hosts: ansible_machine
+  gather_facts: true
+  connection: local
+  tasks:
+    - name: Wait for system to finish installing
+      ansible.builtin.include_tasks:
+        file: ~/ansible/playbooks/dependency_wait.yml
+      loop:
+        - "ansible/done/{{ group_name }}/setup.done"
+
+- name: Install System
+  hosts: {{ group_name }}
+  become: true
+  gather_facts: true
+  connection: ssh
+  tasks:
+    - name: {{ hostvars[groups[group_name][0]]['env'] }} setup
+      ansible.builtin.import_tasks: ~/modules/{{ hostvars[groups[group_name][0]]['env'] }}/playbooks/deploy.yml

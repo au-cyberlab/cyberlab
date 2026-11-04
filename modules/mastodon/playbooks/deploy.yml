@@ -1,0 +1,11 @@
+- name: Create folders on main jumpbox
+  ansible.builtin.include_tasks: folders.yml
+  when:
+    - '"master" == role'
+    - users is defined
+    - hostvars['ansible_machine']['config']['vpn'] is defined
+    - hostvars['ansible_machine']['config']['vpn']['multi_user'] is defined
+
+- name: Install mastodon
+  ansible.builtin.include_tasks: install.yml
+  when: '"master" == role'

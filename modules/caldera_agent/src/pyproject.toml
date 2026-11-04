@@ -1,0 +1,95 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["caldera_agent"]
+
+[project]
+name = "caldera_agent"
+version = "1.0.0"
+authors = [{ name = "Josh Francis", email = "josh.francis@adelaide.edu.au" }]
+description = "A Caldera agent for launching scripted attacks."
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = ["Programming Language :: Python :: 3"]
+
+dependencies = [
+    "requests",
+    "beautifulsoup4",
+    "types-requests",
+    "pydantic",
+    "pyyaml",
+    "types-PyYAML",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy",
+    "pytest",
+    "ruff",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/UAdelaide/CyberLab"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests/"]
+log_cli = true
+log_cli_level = "DEBUG"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+exclude = ["src/ragdoll.py"]
+
+[tool.ruff.lint]
+pycodestyle.max-doc-length = 115
+select = ["ALL"]
+ignore = [
+    "ANN204", # Missing return type annotation for special method __init__
+    "ANN401", # Use of typing.Any
+    "COM812", # Trailing comma - disabled to allow ruff format
+    "D",      # Documentation
+    "E501",   # Line too long
+    "FIX002", # Line contains todo
+    "G004",   # Logging f-string
+    "ISC001", # Implicit concatenation - disabled to allow ruff format
+    "TD002",  # Issue number with name
+    "TD003",  # Issue number with todo
+    "ERA001", # tmp
+    "PLR0913",# Too many arguments in function definition
+    "EXE002", # The file is executable but no shebang is present
+]
+
+# Don't autofix these rules, but also don't ignore them
+unfixable = [
+    "ERA001", # Commented-out-code (autofix removes the code)
+    "F841",   # Unused variable (autofix removes the variable)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/*.py" = [
+    "PLR2004", # Magic value comparison
+    "S101",    # Asserts
+    "S108",    # Hardcoded tempfile
+    "S311",    # Suspicious non-cryptographic random usage
+    "INP001",  # Missing __init__ from tests folder
+    "S603",    # `subprocess` call: check for execution of untrusted input
+    "PLW1510", # `subprocess.run` without explicit `check` argument
+    "ARG001",  # U nused function argument 
+]
+
+[tool.ruff.format]
+docstring-code-line-length = 60
+
+[tool.mypy]
+ignore_missing_imports = true
+explicit_package_bases = true
+show_error_codes = true
+disable_error_code = [
+    "call-overload",
+]

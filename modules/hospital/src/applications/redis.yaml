@@ -1,0 +1,43 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2beta1
+kind: HelmRelease
+metadata:
+  name: redis
+  namespace: applications
+spec:
+  chart:
+    spec:
+      chart: redis
+      sourceRef:
+        kind: HelmRepository
+        name: bitnamicharts
+      version: 20.7.0
+  interval: 1m0s
+  values:
+    image:
+      registry: public.ecr.aws
+      repository: docker/library/redis
+      tag: "latest"
+    global:
+      security:
+        allowInsecureImages: true
+    auth:
+      enabled: true
+      sentinel: false
+      existingSecret: redis-secret
+      existingSecretPasswordKey: redis-password
+    sentinel:
+      enabled: false
+    master:
+      persistence:
+        enabled: true
+        storageClass: "longhorn"
+        size: 8Gi
+      resourcesPreset: micro
+    replica:
+      replicaCount: 1
+      persistence:
+        enabled: true
+        storageClass: "longhorn"
+        size: 8Gi
+      resourcesPreset: micro

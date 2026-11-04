@@ -1,0 +1,54 @@
+name: Check Available EC2 Instances
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  Check-available-ec2-instances:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+
+      - name: AWS CLI Login
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ secrets.ROLE_TO_ASSUME }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ap-southeast-2
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.11
+          cache: 'pip'
+
+      - name: Install requirements
+        run: |
+          pip install pulumi pulumi-aws boto3 markdown-pdf
+          curl -fsSL https://get.pulumi.com | sh -s -- --version 3.272.0
+          echo "$HOME/.pulumi/bin" >> "$GITHUB_PATH"
+
+      - name: Login Pulumi
+        run: pulumi login ${{ secrets.PULUMI_URL }}
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+
+      - name: Check available instances script
+        run: python3 -u ./src/backends/aws/check_ec2_instances.py
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          PYTHONPATH: ./src/..
+
+      - name: Upload Instance Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: "Instance Details"
+          path: ./cluster/artifacts/

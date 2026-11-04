@@ -1,0 +1,10 @@
+---
+- name: Configure victim
+  ansible.builtin.include_tasks:
+    file: configure_victim.yml
+  when: "'victim' == role"
+
+- name: Configure attacker
+  ansible.builtin.include_tasks:
+    file: configure_attacker.yml
+  when: "'attacker' == role"

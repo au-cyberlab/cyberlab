@@ -1,0 +1,4 @@
+apiVersion: expo-it/v1
+kind: OperatorConfiguration
+pages: {{ expo_pages | default({}) | tojson }}
+phases: {{ expo_phases | default([]) | tojson }}

@@ -1,0 +1,21 @@
+# full list of colours at https://graphviz.org/doc/info/colors.html
+colours:
+  ansible: # name of instance_role, all lowercase to ignore case
+    color: firebrick # outline
+    fillcolor: firebrick # same as outline if not specified, but can be overridden
+  jumpbox:
+    color: yellow
+  bbrouter:
+    color: crimson
+  edgerouter:
+    color: coral1
+  worker:
+    color: aquamarine
+  master:
+    color: aqua
+  kafkahandler:
+    color: fuchsia
+  server:
+    color: blueviolet
+  default:
+    color: red4

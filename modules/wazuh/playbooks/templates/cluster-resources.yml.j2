@@ -1,0 +1,32 @@
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: wazuh-manager-master
+  namespace: wazuh
+spec:
+  replicas: {{ spec.master.replicas | default(1) }}
+  template:
+    spec:
+      containers:
+        - name: wazuh-manager
+          resources:
+            limits:
+              cpu: {{ spec.master.cpu | default(3) }}
+              memory: {{ spec.master.memory | default(16) }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: wazuh-manager-worker
+  namespace: wazuh
+spec:
+  replicas: {{ spec.worker.replicas | default(3) }}
+  template:
+    spec:
+      containers:
+        - name: wazuh-manager
+          resources:
+            limits:
+              cpu: {{ spec.worker.cpu | default(1) }}
+              memory: {{ spec.worker.memory | default('4Gi') }}

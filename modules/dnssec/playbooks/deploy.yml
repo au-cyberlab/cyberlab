@@ -1,0 +1,20 @@
+- name: Setup DNSSEC
+  ansible.builtin.include_tasks: dnssec_setup.yml
+  when: hostvars['dns_server']['dnssec']
+
+- name: cert setup
+  ansible.builtin.include_tasks:
+    file: cert_setup.yml
+    apply:
+      delegate_to: "{{ item }}"
+  when:
+    - "item != 'ansible_machine'"
+    - hostvars["dns_server"]["dnssec"]
+  loop: "{{ groups['all'] }}"
+
+- name: ansible cert setup
+  ansible.builtin.include_tasks:
+    file: ansible_certs.yml
+    apply:
+      delegate_to: ansible_machine
+  when: hostvars["dns_server"]["dnssec"]

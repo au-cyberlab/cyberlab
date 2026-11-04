@@ -1,0 +1,10 @@
+---
+- name: Install Kubernetes on Worker Nodes
+  when: "'worker' in role"
+  ansible.builtin.shell: "curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version | default('v1.34.7+k3s1') }} K3S_URL=https://{{ master_ip }}:6443 K3S_TOKEN={{ hostvars[hostvars[inventory_hostname]['master_instance']]['node_token'] }} sh -"
+
+- name: Get hostname and add to master
+  when: "'worker' in role"
+  ansible.builtin.set_fact:
+    worker_nodes: "{{ hostvars[hostvars[inventory_hostname]['master_instance']]['worker_nodes'] + [ lookup('ansible.builtin.env', 'HOSTNAME') ] }}"
+  delegate_to: "{{ hostvars[inventory_hostname]['master_instance'] }}"

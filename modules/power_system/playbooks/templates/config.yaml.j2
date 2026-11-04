@@ -1,0 +1,29 @@
+{% set dispatch_priority = power_system_dispatch_priority | default(['water0', 'gas0', 'battery0']) %}
+port: {{ power_system_port | default(9003) }}
+required_load_kw: {{ power_system_required_load_kw | default(80.0) }}
+input_timeout_s: {{ power_system_input_timeout_s | default(30.0) }}
+input_mode: {{ power_system_input_mode | default('realistic') }}
+cycle_interval_s: {{ power_system_cycle_interval_s | default(1.0) }}
+auto_tick_enabled: {{ power_system_auto_tick_enabled | default(true) | bool | lower }}
+feeder_default_interval_s: {{ power_system_feeder_default_interval_s | default(10.0) }}
+subscription_stream_interval_s: {{ power_system_subscription_stream_interval_s | default(1.0) }}
+dispatch_policy:
+  id: {{ power_system_dispatch_policy_id | default('default-water-gas-battery') }}
+  source_priority:
+{% for component_id in dispatch_priority %}
+    - {{ component_id }}
+{% endfor %}
+  battery_min_soc_pct: {{ power_system_dispatch_battery_min_soc_pct | default(10.0) }}
+  load_shed_enabled: {{ power_system_dispatch_load_shed_enabled | default(true) | bool | lower }}
+history_storage_path: {{ power_system_history_storage_path | default('data/power_system_history.sqlite3') }}
+history_query_limit: {{ power_system_history_query_limit | default(200) }}
+history_aggregate_default_bucket_ms: {{ power_system_history_aggregate_default_bucket_ms | default(60000) }}
+history_retention_max_rows:
+  communication_events: {{ power_system_history_retention_communication_events | default(50000) }}
+  system_log_entries: {{ power_system_history_retention_system_log_entries | default(50000) }}
+  timedata_samples: {{ power_system_history_retention_timedata_samples | default(90000) }}
+  dispatch_ack_events: {{ power_system_history_retention_dispatch_ack_events | default(20000) }}
+  alert_lifecycle_events: {{ power_system_history_retention_alert_lifecycle_events | default(20000) }}
+exchange_log_limit: {{ power_system_exchange_log_limit | default(64) }}
+system_log_limit: {{ power_system_system_log_limit | default(128) }}
+timedata_limit: {{ power_system_timedata_limit | default(90000) }}

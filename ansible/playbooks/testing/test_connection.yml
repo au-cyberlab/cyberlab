@@ -1,0 +1,7 @@
+---
+- name: Test connections
+  hosts: all
+  tasks:
+    - name: Check each machine can say hello
+      ansible.builtin.debug:
+        msg: Hello World I am {{ inventory_hostname }}

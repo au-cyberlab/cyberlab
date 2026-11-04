@@ -1,0 +1,23 @@
+# Example only. Add expo_it_config: latest under dependencies.patch in the
+# Power System manifest. Configure these variables on its host and deploy the
+# system; the patch runner then imports expo_it_config/playbooks/deploy.yml.
+# This play can also exercise the patch independently after provisioning.
+- name: Publish a provisioned Power System to EXPO-IT
+  hosts: power_system
+  gather_facts: false
+  vars:
+    expo_example_exercise: "{{ (lookup('file', '../values.yml') | from_yaml).exercise_defaults }}"
+  tasks:
+    - name: Publish Power System resources when EXPO-IT is selected
+      when: groups.get('expo_it', []) | length == 1
+      block:
+        - name: Apply this server's manifest to EXPO-IT
+          ansible.builtin.include_tasks: ../../expo_it_config/playbooks/deploy.yml
+          vars:
+            expo_config_url: "http://{{ hostvars[groups['expo_it'][0]].ansible_host }}:{{ hostvars[groups['expo_it'][0]].expo_http_port | default(8080) }}"
+            expo_config_api_key: "{{ hostvars[groups['expo_it'][0]].expo_api_key }}"
+            expo_config_source_id: cyberlab-power-system
+            expo_power_system_host: "{{ ansible_host }}"
+            expo_power_system_port: "{{ power_system_port | default(9003) }}"
+            expo_teams: "{{ expo_example_exercise.expo_teams }}"
+            expo_config_manifest: "{{ lookup('template', 'power_system.yaml.j2.example') | from_yaml }}"

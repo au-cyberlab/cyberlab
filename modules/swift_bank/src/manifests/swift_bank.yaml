@@ -1,0 +1,44 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: swift-bank
+  namespace: bank-applications
+spec:
+  type: NodePort
+  ports:
+    - port: 5001
+      protocol: TCP
+      targetPort: 5001
+      nodePort: 30052
+  selector:
+    app: swift-bank
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: swift-bank
+  namespace: bank-applications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: swift-bank
+  template:
+    metadata:
+      labels:
+        app: swift-bank
+    spec:
+      containers:
+        - name: swift-bank
+          image: ghcr.io/uadelaide/bank_heist
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5001
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      imagePullSecrets:
+        - name: img-pull-secret

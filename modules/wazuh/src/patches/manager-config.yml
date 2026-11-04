@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: wazuh-manager-master
+  namespace: wazuh
+spec:
+  template:
+    spec:
+      containers:
+        - name: wazuh-manager
+          volumeMounts:
+            - mountPath: /var/ossec/etc/decoders
+              name: wazuh-manager-decoders
+            - mountPath: /var/ossec/etc/rules
+              name: wazuh-manager-rules
+      volumes:
+        - configMap:
+            name: wazuh-manager-decoders
+          name: wazuh-manager-decoders
+        - configMap:
+            name: wazuh-manager-rules
+          name: wazuh-manager-rules
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: wazuh-manager-worker
+  namespace: wazuh
+spec:
+  template:
+    spec:
+      containers:
+        - name: wazuh-manager
+          volumeMounts:
+            - mountPath: /var/ossec/etc/decoders
+              name: wazuh-manager-decoders
+            - mountPath: /var/ossec/etc/rules
+              name: wazuh-manager-rules
+      volumes:
+        - configMap:
+            name: wazuh-manager-decoders
+          name: wazuh-manager-decoders
+        - configMap:
+            name: wazuh-manager-rules
+          name: wazuh-manager-rules

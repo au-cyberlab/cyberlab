@@ -1,0 +1,340 @@
+- name: Assign install_mail flag
+  ansible.builtin.set_fact:
+    install_mail: true
+  when:
+    - groups['email'] is defined
+- name: Assign default
+  ansible.builtin.set_fact:
+    email:
+      default: "{{ groups['email_servers'][0].split('_')[0] }}"
+  when:
+    - groups['email_servers'] is defined
+    - email['default'] is not defined
+
+
+- name: Disable systemd-resolved stub listener
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/resolved.conf
+    regexp: '^\s*#?\s*DNSStubListener\s*='
+    line: 'DNSStubListener=no'
+    insertafter: '^\[Resolve\]'
+
+- name: Restart systemd-resolved
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+
+- name: Install CoreDNS
+  ansible.builtin.include_tasks:
+    file: install_coredns.yml
+
+- name: Get IPv4 subnet
+  ansible.builtin.set_fact:
+    ip_list: "{{ ansible_host | split('.') }}"
+
+- name: Set ipv4 subnet var
+  ansible.builtin.set_fact:
+    subnet: "{{ ip_list[2] }}.{{ ip_list[1] }}.{{ ip_list[0] }}"
+
+- name: Remove existing service file (if it exists)
+  ansible.builtin.file:
+    state: absent
+    path: "/etc/systemd/system/coredns.service"
+
+- name: Write Service file
+  ansible.builtin.blockinfile:
+    path: "/etc/systemd/system/coredns.service"
+    create: true
+    marker: ""
+    block: |
+      [Unit]
+      Description=CoreDNS Service
+      After=network.target
+
+      [Service]
+      ExecStart=/usr/bin/coredns -conf /etc/coredns/Corefile
+      Restart=on-failure
+      User=root
+      CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      WorkingDirectory=/etc/coredns
+      NoNewPrivileges=true
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Remove coredns folder
+  ansible.builtin.file:
+    path: /etc/coredns
+    state: absent
+
+- name: Make zones folder
+  ansible.builtin.file:
+    path: /etc/coredns/zones
+    state: directory
+    mode: "0777"
+
+- name: Make Corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    create: true
+    marker: ""
+    block: |
+      server.dns.lab:53 {
+        hosts {
+          {{ hostvars['dns_server']['ansible_host'] }} server.dns.lab
+          {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }} server.dns.lab
+          fallthrough
+        }
+        log
+      }
+      .:53 {
+        forward . 10.0.0.2
+        chaos
+        log
+        errors
+        cache
+      }
+      lab:53 {
+        file ./zones/db.lab
+        log
+      }
+
+- name: Write reverse zones to corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      {{ subnet }}.in-addr.arpa:53 {
+        file ./zones/db.{{ subnet }}.in-addr.arpa
+        log
+        errors
+      }
+      ip6.arpa:53 {
+        file ./zones/db.ip6.arpa
+        log
+        errors
+      }
+
+- name: Push mail (if needed)
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      mail:53 {
+        file ./zones/db.mail
+        log
+      }
+  when:
+    - install_mail is not undefined
+    - mail_node is not undefined
+    - install_mail
+
+- name: Push IPs to Corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      {{ item }}.lab:53 {
+        file ./zones/db.{{ item }}.lab
+        log
+      }
+  loop: "{{ envs }}"
+
+- name: Write reverse zone SOA record
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/zones/db.{{ subnet }}.in-addr.arpa"
+    create: true
+    marker: ""
+    block: |
+      {{ dollar }}ORIGIN {{ subnet }}.in-addr.arpa.
+      {{ dollar }}TTL 86400
+      @ IN SOA server.dns.lab. admin.dns.lab.  (
+      2024121800 ;
+      43200  ;
+      900  ;
+      1814400  ;
+      7200  ;
+      )
+  vars:
+    dollar: "$"
+
+- name: Write ip6 reverse zone SOA record
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/zones/db.ip6.arpa"
+    create: true
+    marker: ""
+    block: |
+      {{ dollar }}ORIGIN ip6.arpa.
+      {{ dollar }}TTL 86400
+      @ IN SOA server.dns.lab. admin.dns.lab.  (
+      2024121800 ;
+      43200  ;
+      900  ;
+      1814400  ;
+      7200  ;
+      )
+  vars:
+    dollar: "$"
+
+- name: Write lab SOA record
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/zones/db.lab"
+    create: true
+    marker: ""
+    block: |
+      {{ dollar }}ORIGIN lab.
+      {{ dollar }}TTL 86400
+      @ IN SOA ns1.lab. admin.lab. (
+      2024121800 ;
+      43200  ;
+      900  ;
+      1814400  ;
+      7200  ;
+      )
+      @ 86400 NS ns1
+      @ 86400 NS ns2
+
+      ns1 IN A {{ hostvars['dns_server']['ansible_host'] }}
+      ns2 IN A {{ hostvars['dns_server']['ansible_host'] }}
+      ns1 IN AAAA {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+      ns2 IN AAAA {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+  vars:
+    dollar: "$"
+
+- name: Write env SOA records
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/zones/db.{{ item }}.lab"
+    create: true
+    marker: ""
+    block: |
+      {{ dollar }}ORIGIN {{ item }}.lab.
+      {{ dollar }}TTL 86400
+      @ IN SOA ns1.{{ item }}.lab. admin.{{ item }}.lab. (
+      2024121800 ;
+      43200  ;
+      900  ;
+      1814400  ;
+      7200  ;
+      )
+
+      @ 86400 NS ns1
+      @ 86400 NS ns2
+
+      ns1 IN A {{ hostvars['dns_server']['ansible_host'] }}
+      ns2 IN A {{ hostvars['dns_server']['ansible_host'] }}
+      ns1 IN AAAA {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+      ns2 IN AAAA {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+  loop: "{{ envs }}"
+  vars:
+    dollar: "$"
+
+- name: Write mail server SOA record
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/zones/db.mail"
+    create: true
+    marker: ""
+    block: |
+      {{ dollar }}ORIGIN mail.
+      {{ dollar }}TTL 86400
+      @ IN SOA ns1.mail. admin.mail. (
+      2024121800 ;
+      43200  ;
+      900  ;
+      1814400  ;
+      7200  ;
+      )
+      @ 86400 NS ns1
+      @ 86400 NS ns2
+
+      ns1 IN A {{ hostvars['dns_server']['ansible_host'] }}
+      ns2 IN A {{ hostvars['dns_server']['ansible_host'] }}
+      ns1 IN AAAA {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+      ns2 IN AAAA {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+  vars:
+    dollar: "$"
+
+- name: Push IPs for zones
+  ansible.builtin.include_tasks:
+    file: ./aws_ips.yml
+  loop: "{{ groups['all'] }}"
+  loop_control:
+    loop_var: host
+
+- name: Push Ansible A Records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.lab
+    line: "{{ uri_item['name'].replace('.lab', '') }} IN A {{ hostvars['ansible_machine']['ansible_host'] }}"
+  loop: "{{ hostvars['ansible_machine']['uri'] }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Reverse A ansible records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: "/etc/coredns/zones/db.{{ hostvars['dns_server']['subnet'] }}.in-addr.arpa"
+    line: "{{ (hostvars['ansible_machine']['ansible_host'] | split('.'))[3] }} IN PTR {{ uri_item['name'] }}."
+  loop: "{{ hostvars['ansible_machine']['uri'] }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Reverse ip6 records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: "/etc/coredns/zones/db.ip6.arpa"
+    line: "{{ hostvars['ansible_machine']['ansible_facts']['all_ipv6_addresses'][0] | ansible.utils.ipaddr('revdns') | replace('.ip6.arpa.','') }} IN PTR {{ uri_item['name'] }}."
+  loop: "{{ hostvars['ansible_machine']['uri'] }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Ansible AAAA Records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.lab
+    line: "{{ uri_item['name'].replace('.lab', '') }} IN AAAA {{ hostvars['ansible_machine']['ansible_facts']['all_ipv6_addresses'][0] }}"
+  loop: "{{ hostvars['ansible_machine']['uri'] }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write Mail Endpoints
+  ansible.builtin.include_tasks:
+    file: ./mail_setup.yml
+  loop: "{{ groups['email_servers'] }}"
+  loop_control:
+    loop_var: server
+  when: install_mail
+
+- name: Push MX and CNAME records
+  ansible.builtin.include_tasks:
+    file: ./mail_records.yml
+  loop: "{{ envs }}"
+  loop_control:
+    loop_var: mail
+  when: install_mail
+
+- name: Add cross-deployment names
+  ansible.builtin.include_tasks:
+    file: cross_deployment.yml
+  when: hostvars['ansible_machine']['cross_deployment'] | default(false)
+
+- name: Stop bind9
+  ansible.builtin.systemd:
+    enabled: false
+    name: bind9
+    state: stopped
+  ignore_errors: true
+
+- name: Stop named
+  ansible.builtin.systemd:
+    enabled: false
+    name: named
+    state: stopped
+  ignore_errors: true
+
+- name: Reload coredns
+  ansible.builtin.systemd:
+    daemon_reload: true
+    enabled: true
+    name: coredns
+    state: restarted

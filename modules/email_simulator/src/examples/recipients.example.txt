@@ -1,0 +1,5 @@
+# One recipient email per line
+# Empty lines and lines starting with # are ignored
+
+admin@traffic.web.mail
+admin@email.web.mail

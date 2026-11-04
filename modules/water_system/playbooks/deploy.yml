@@ -1,0 +1,3 @@
+- name: Deploy water system
+  ansible.builtin.include_tasks: ./install.yml
+  when: "'server' in role"

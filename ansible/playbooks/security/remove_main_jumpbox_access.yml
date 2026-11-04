@@ -1,0 +1,15 @@
+- name: Remove access to main jumpbox
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Remove main jumpbox ssh key
+      become: yes
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.ssh/{{ main_jump_ssh_key }}
+        state: absent
+
+    - name: Remove main jumpbox from ssh config
+      ansible.builtin.replace:
+        path: /home/{{ os_user }}/.ssh/config
+        regexp: '^Host 10\.0\.0\.4[\s\S]*?(?=^Host |\Z)'
+        replace: ''

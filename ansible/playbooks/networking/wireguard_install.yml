@@ -1,0 +1,163 @@
+---
+- name: Setup credential server
+  hosts: ansible_machine
+  become: yes
+  tasks:
+    - name: Install packages
+      ansible.builtin.apt:
+        name:
+          - python3-pip
+          - wireguard
+          - gpg
+          - curl
+          - lsb-release
+          - zip
+        state: present
+        update_cache: true
+    - name: Get gpg key
+      ansible.builtin.shell:
+        cmd: curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
+    - name: Change gpg perms
+      ansible.builtin.file:
+        path: /usr/share/keyrings/redis-archive-keyring.gpg
+        mode: 0644
+    - name: Add key to list
+      ansible.builtin.shell:
+        cmd: echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
+    - name: Install redis
+      ansible.builtin.apt:
+        name: redis
+        state: present
+        update_cache: true
+
+    - name: Start redis server
+      ansible.builtin.service:
+        name: redis-server
+        state: started
+        enabled: yes
+
+    - name: Copy modules to /tmp
+      ansible.builtin.copy:
+        src: /home/{{ os_user }}/modules/credentials-server/
+        dest: /tmp/credentials-server
+      become: false
+    - name: Replace chars
+      ansible.builtin.shell:
+        cmd: "sed 's/<OS>/'{{ os_user }}'/g' main.py > app.py"
+        chdir: /tmp/credentials-server/src/backend
+      become: false
+    - name: Install requirements
+      ansible.builtin.pip:
+        name:
+          - flask
+          - gunicorn
+          - cryptography
+          - redis
+          - redis[hiredis]
+        chdir: /tmp/credentials-server/src/backend
+      become: false
+    - name: Build service file
+      ansible.builtin.template:
+        src: templates/credentials-server.service.j2
+        dest: /etc/systemd/system/credentials-server.service
+    - name: Add environment cidr
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/system/credentials-server.service
+        insertafter: "User={{ os_user }}"
+        line: "Environment=\"WG_CIDR={{ hostvars['main_jumpbox']['vpn']['vpn_server_ip'] }}\""
+    - name: Reload service daemon
+      ansible.builtin.service:
+        daemon_reload: true
+    - name: Start credentials server
+      ansible.builtin.service:
+        name: credentials-server
+        enabled: yes
+        state: started
+
+- name: Install WireGuard VPN dependencies on main jumpbox
+  hosts: main_jumpbox
+  become: yes
+  tasks:
+    - name: Skip when VPN is disabled
+      when: hostvars['main_jumpbox']['vpn'] is not defined
+      ansible.builtin.meta: end_play
+
+    - name: Check whether WireGuard tools are already installed
+      ansible.builtin.shell: command -v wg && command -v wg-quick
+      register: wireguard_installed
+      failed_when: false
+      changed_when: false
+
+    - name: Check Amazon Linux 2 kernel version
+      when:
+        - os_user == "ec2-user"
+        - wireguard_installed.rc != 0
+      ansible.builtin.command: uname -r
+      register: amzn_kernel
+      changed_when: false
+
+    - name: Fail on unsupported Amazon Linux 2 kernels
+      when:
+        - os_user == "ec2-user"
+        - wireguard_installed.rc != 0
+        - amzn_kernel.stdout is not regex('^5\.10\.')
+      ansible.builtin.fail:
+        msg: "Amazon Linux 2 WireGuard automation currently supports kernel 5.10 only. Found kernel: {{ amzn_kernel.stdout }}"
+
+    - name: Install WireGuard build dependencies on Amazon2
+      when:
+        - os_user == "ec2-user"
+        - wireguard_installed.rc != 0
+      ansible.builtin.yum:
+        name:
+          - gcc
+          - git
+          - make
+        state: present
+
+    - name: Clone wireguard-tools on Amazon2
+      when:
+        - os_user == "ec2-user"
+        - wireguard_installed.rc != 0
+      ansible.builtin.git:
+        repo: https://git.zx2c4.com/wireguard-tools
+        dest: /usr/local/src/wireguard-tools
+        version: master
+
+    - name: Build and install WireGuard tools on Amazon2
+      when:
+        - os_user == "ec2-user"
+        - wireguard_installed.rc != 0
+      ansible.builtin.shell: |
+        set -euo pipefail
+        make -C /usr/local/src/wireguard-tools/src -j$(nproc)
+        make -C /usr/local/src/wireguard-tools/src install
+      args:
+        creates: /usr/bin/wg
+
+    - name: Install WireGuard on Ubuntu
+      when:
+        - os_user == "ubuntu"
+        - wireguard_installed.rc != 0
+      ansible.builtin.apt:
+        name: wireguard
+        state: present
+        update_cache: yes
+
+    - name: Create WireGuard state directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - /etc/wireguard
+        - /etc/cyberlab/wireguard
+        - /etc/cyberlab/wireguard/fragments
+
+    - name: Create WireGuard reload helper
+      ansible.builtin.copy:
+        src: cyberlab-reload-wireguard.sh
+        dest: /usr/local/bin/cyberlab-reload-wireguard.sh
+        owner: root
+        group: root
+        mode: "0755"

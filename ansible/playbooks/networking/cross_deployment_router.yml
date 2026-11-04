@@ -1,0 +1,170 @@
+---
+- name: Add to the ansible machine ssh
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Add the cross-deployment router for this run
+      ansible.builtin.include_tasks: cross_deployment_router_host.yml
+      vars:
+        router_groups: [cross_deployment]
+
+    - name: Add the cross-deployment router to the ssh config
+      become: yes
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: "# {mark} cross-deployment router"
+        block: |
+          Host {{ hostvars['cross_deployment_router']['ansible_host'] }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['main_jump_ssh_key'] }}
+            User {{ hostvars['cross_deployment_router']['os_user'] }}
+            StrictHostKeyChecking no
+
+# Each group gets a VRF on the cross-deployment router, and each member jumpbox a
+# point-to-point tunnel (GRE today) into its group's VRF, with OSPF over it.
+# cross_deployment_tunnels.py allocates the table and tunnel addresses and
+# rebuilds the links at boot.
+- name: Connect this deployment to its group on the cross-deployment router
+  hosts: cross_deployment_router
+  become: yes
+  vars:
+    jumpbox_address: "{{ hostvars['local_jumpbox']['other_ip'] }}"
+  tasks:
+    # The base AWS kernel has GRE but not VRF; the -aws package follows kernel upgrades
+    - name: Install FRR and the kernel VRF module
+      ansible.builtin.apt:
+        name:
+          - frr
+          - "linux-modules-extra-{{ ansible_kernel }}"
+          - linux-modules-extra-aws
+        state: present
+        update_cache: true
+
+    - name: Load the VRF module now and at boot
+      ansible.builtin.shell:
+        cmd: modprobe vrf && echo vrf > /etc/modules-load.d/vrf.conf
+
+    - name: Install the tunnel helper
+      ansible.builtin.include_tasks: cross_deployment_helper.yml
+
+    # Same CoreDNS as each deployment's DNS server, for the per-group resolvers
+    - name: Install CoreDNS
+      ansible.builtin.include_tasks: ../../../modules/dns/playbooks/install_coredns.yml
+
+    - name: Enable the OSPF daemon
+      ansible.builtin.lineinfile:
+        path: /etc/frr/daemons
+        regexp: '^ospfd='
+        line: ospfd=yes
+      register: router_daemons
+
+    - name: Restart FRR to start ospfd
+      ansible.builtin.service:
+        name: frr
+        state: restarted
+      when: router_daemons.changed
+
+    - name: Register this jumpbox in its group and build its tunnel
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/cross_deployment_tunnels.py
+          - join
+          - --group
+          - "{{ connection_group }}"
+          - --member
+          - "{{ jumpbox_address }}"
+          - --pool
+          - "{{ tunnel_pool }}"
+          - --router-address
+          - "{{ ansible_host }}"
+          - --transport
+          - "{{ tunnel_transport | default('gre') }}"
+          # Empty when the deployment has no DNS lab; it then joins without DNS.
+          - --dns-name
+          - "{{ dns_name | default('') }}"
+          - --dns-server
+          - "{{ hostvars['dns_server']['ansible_host'] if 'dns_server' in hostvars else '' }}"
+      register: join_result
+
+    - name: Keep the allocation for the jumpbox play
+      ansible.builtin.set_fact:
+        tunnel: "{{ join_result.stdout | from_json }}"
+
+    - name: Write the group's OSPF settings for this tunnel
+      ansible.builtin.template:
+        src: templates/cross_deployment_router_ospf.conf.j2
+        dest: "/etc/cyberlab/cross-deployment/ospf-{{ tunnel.tunnel }}.conf"
+        mode: '0600'
+
+    - name: Run the group's OSPF process over the tunnel
+      ansible.builtin.shell:
+        cmd: >-
+          vtysh -f /etc/cyberlab/cross-deployment/ospf-{{ tunnel.tunnel }}.conf
+          && vtysh -c 'write memory'
+
+# Each deployment advertises only its own /24s, summarised, so other members
+# never see its lab subnets. What it learns back goes into the deployment's BGP,
+# so its lab hosts route to the other members through the jumpbox.
+- name: Connect the deployment jumpbox to the cross-deployment router
+  hosts: local_jumpbox
+  become: yes
+  vars:
+    tunnel: "{{ hostvars['cross_deployment_router']['tunnel'] }}"
+    router_address: "{{ hostvars['cross_deployment_router']['ansible_host'] }}"
+  tasks:
+    - name: Install the tunnel helper
+      ansible.builtin.include_tasks: cross_deployment_helper.yml
+
+    - name: Build the tunnel to the cross-deployment router
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/cross_deployment_tunnels.py
+          - set-member
+          - --local
+          - "{{ other_ip }}"
+          - --remote
+          - "{{ router_address }}"
+          - --address
+          - "{{ tunnel.member_address }}"
+          - --transport
+          - "{{ tunnel.transport }}"
+          - --peer
+          - "{{ tunnel.router_address }}"
+
+    - name: Enable the OSPF daemon
+      ansible.builtin.lineinfile:
+        path: /etc/frr/daemons
+        regexp: '^ospfd='
+        line: ospfd=yes
+      register: jumpbox_daemons
+
+    # reload starts newly enabled daemons without resetting BGP sessions
+    - name: Reload FRR to start ospfd
+      ansible.builtin.service:
+        name: frr
+        state: reloaded
+      when: jumpbox_daemons.changed
+
+    - name: Write the OSPF settings for the tunnel
+      ansible.builtin.template:
+        src: templates/cross_deployment_jumpbox_ospf.conf.j2
+        dest: /etc/cyberlab/cross-deployment/ospf.conf
+        mode: '0600'
+
+    - name: Peer over the tunnel and advertise this deployment's subnets
+      ansible.builtin.shell:
+        cmd: vtysh -f /etc/cyberlab/cross-deployment/ospf.conf && vtysh -c 'write memory'
+
+    # FRR 8.1 can originate a lab subnet before its summary applies and then
+    # never withdraw it, so other members would see this deployment's /28s.
+    - name: Reset OSPF if anything other than the summaries was advertised
+      vars:
+        summary_masks: "{{ env_subnet | map('regex_replace', '^.*(/[0-9]+)$', '\\1') | unique | join('|') }}"
+      ansible.builtin.shell:
+        cmd: >-
+          sleep 10;
+          if vtysh -c 'show ip ospf database external self-originate'
+          | awk '/Network Mask/ {print $3}'
+          | grep -qvxE '{{ summary_masks }}';
+          then vtysh -c 'clear ip ospf process' && echo reset; fi
+      register: ospf_reset
+      changed_when: "'reset' in ospf_reset.stdout"

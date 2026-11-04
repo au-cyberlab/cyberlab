@@ -1,0 +1,44 @@
+- name: Construct the system block
+  ansible.builtin.set_fact:
+    expo_systems:
+      - id: gas-system
+        display_name: Gas System
+        hostname: "{{ ansible_host }}"
+        team: "{{ expo_config_team_id | default('bt01') }}"
+        team_name: "{{ expo_config_team_name | default('Blue Team 01') }}"
+
+- name: Construct the services block
+  ansible.builtin.set_fact:
+    expo_services:
+      - id: gas-dashboard
+        display_name: Gas System dashboard
+        description: Gas System dashboard and health endpoint
+        system_id: gas-system
+        url: "http://{{ ansible_host }}:5001/"
+        scoring:
+          components:
+            - id: http-health
+              criticality: 4
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:5001/api/heartbeat"
+            - id: http-defacement
+              criticality: 4
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:5001/"
+                content_regex: "<h1>Gas System Monitor</h1>"
+            - id: tcp-port
+              criticality: 4
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 5001
+
+- name: Assemble the Gas System resource manifest from deployed addresses
+  ansible.builtin.set_fact:
+    expo_config_manifest:
+      apiVersion: expo-it/v1
+      source_id: "{{ expo_config_source_id }}"
+      systems: "{{ expo_config_manifest.systems + expo_systems }}"
+      services: "{{ expo_config_manifest.services + expo_services }}"

@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Enable GitHub Actions version updates
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Exclude minibus booking system (intentionally vulnerable)
+  - package-ecosystem: "npm"
+    directory: "/containers/minibus"
+    schedule:
+      interval: "weekly"
+    labels: [ ]
+    ignore:
+      - dependency-name: "*"

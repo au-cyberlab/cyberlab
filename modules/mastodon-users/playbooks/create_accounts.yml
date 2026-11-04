@@ -1,0 +1,9 @@
+- name: Create each account
+  ansible.builtin.include_tasks: create_account.yml
+  loop: "{{ range(0, users[group]) | list }}"
+  loop_control:
+    loop_var: num
+
+- name: Slice username dictionary
+  ansible.builtin.set_fact:
+    usernames: "{{ usernames[users[group]:] }}"

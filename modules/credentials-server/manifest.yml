@@ -1,0 +1,7 @@
+version: 1.0
+kind: installer
+dependencies:
+  package:
+    golang: latest
+    wireguard: latest
+    wireguard-tools: latest

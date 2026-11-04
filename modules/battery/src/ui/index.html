@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Battery Monitor — CyberLab Power System</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    .container { width: 100%; padding: 0 1rem; }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 0.5px solid rgba(255,255,255,0.1);
+    }
+
+    .header-left .subtitle {
+      font-size: 11px;
+      color: #64748b;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .header-left .title {
+      font-size: 22px;
+      font-weight: 500;
+      color: #e2e8f0;
+      margin-top: 4px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #pulse {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+      transition: opacity 0.3s;
+    }
+
+    .live-label { font-size: 12px; color: #64748b; }
+
+    button {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 12px;
+      padding: 5px 14px;
+      background: transparent;
+      color: #94a3b8;
+      border: 0.5px solid rgba(255,255,255,0.2);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    button:hover { background: rgba(255,255,255,0.07); color: #e2e8f0; }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 1.5rem;
+    }
+
+    .metric-card {
+      background: #1a1f2e;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+    }
+
+    .metric-card .label {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      text-transform: lowercase;
+    }
+
+    .metric-card .value {
+      font-size: 22px;
+      font-weight: 500;
+      color: #e2e8f0;
+    }
+
+    .metric-card .value.status { font-size: 17px; }
+
+    .panel {
+      background: #13171f;
+      border: 0.5px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .panel-label {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 10px;
+      text-transform: lowercase;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 140px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 1.25rem;
+    }
+
+    .bar-track {
+      background: #1e2535;
+      border-radius: 4px;
+      height: 14px;
+      width: 100%;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+
+    #battBar {
+      height: 100%;
+      width: 80%;
+      background: #22c55e;
+      border-radius: 4px;
+      transition: width 0.8s ease, background 0.5s;
+    }
+
+    #battLabel { font-size: 11px; color: #64748b; }
+
+    #reasonVal { font-size: 14px; font-weight: 500; color: #e2e8f0; margin-bottom: 4px; }
+
+    .schema-note { font-size: 11px; color: #475569; }
+
+    #eventLog {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 130px;
+      overflow-y: auto;
+    }
+
+    .event-row { display: flex; gap: 10px; font-size: 12px; align-items: baseline; }
+    .event-time { color: #475569; min-width: 62px; }
+
+    .state-btns {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .state-btn.active {
+      background: rgba(255,255,255,0.1);
+      color: #e2e8f0;
+      border-color: rgba(255,255,255,0.4);
+    }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="header-left">
+      <p class="subtitle">CyberLab Power System</p>
+      <p class="title">Battery Monitor</p>
+    </div>
+    <div class="header-right">
+      <span id="pulse"></span>
+      <span class="live-label">live</span>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:1.25rem;">
+    <p class="panel-label">input mode</p>
+    <div class="state-btns">
+      <button class="state-btn active" data-input-mode="realistic">realistic</button>
+      <button class="state-btn" data-input-mode="standby">standby</button>
+      <button class="state-btn" data-input-mode="charging">charging</button>
+      <button class="state-btn" data-input-mode="discharging">discharging</button>
+      <button class="state-btn" data-input-mode="low_charge">low charge</button>
+      <button class="state-btn" data-input-mode="empty">empty</button>
+    </div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric-card">
+      <p class="label">charge level</p>
+      <p class="value" id="chargeVal">80.0%</p>
+    </div>
+    <div class="metric-card">
+      <p class="label">status</p>
+      <p class="value status" id="statusVal" style="color:#22c55e;">charging</p>
+    </div>
+    <div class="metric-card">
+      <p class="label">power supplied</p>
+      <p class="value" id="powerVal">0.0 kW</p>
+    </div>
+    <div class="metric-card">
+      <p class="label">mode</p>
+      <p class="value status" id="modeVal" style="color:#64748b;">normal</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="panel-label">charge history</p>
+    <div class="chart-wrap">
+      <canvas id="chart" role="img" aria-label="Line chart showing battery charge level over time">Battery charge level over time.</canvas>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="panel" style="margin-bottom:0;">
+      <p class="panel-label">battery level</p>
+      <div class="bar-track"><div id="battBar"></div></div>
+      <p id="battLabel">80% — healthy</p>
+    </div>
+    <div class="panel" style="margin-bottom:0;">
+      <p class="panel-label">reason</p>
+      <p id="reasonVal">grid healthy</p>
+      <p class="schema-note">schema v1.0 · source: battery → power</p>
+    </div>
+  </div>
+
+  <div class="two-col" style="margin-top:1.25rem;">
+    <div class="panel" style="margin-bottom:0;">
+      <p class="panel-label">last message</p>
+      <p style="font-size:11px; color:#94a3b8; margin-bottom:4px;">timestamp</p>
+      <p id="timestampVal" style="font-size:12px; color:#e2e8f0; margin-bottom:10px;">—</p>
+      <p style="font-size:11px; color:#94a3b8; margin-bottom:4px;">event id</p>
+      <p id="eventIdVal" style="font-size:11px; color:#475569; word-break:break-all;">—</p>
+    </div>
+    <div class="panel" style="margin-bottom:0;">
+      <p class="panel-label">heartbeat</p>
+      <p style="font-size:11px; color:#94a3b8; margin-bottom:4px;">sequence</p>
+      <p id="seqVal" style="font-size:24px; font-weight:500; color:#e2e8f0; margin-bottom:8px;">0</p>
+      <p style="font-size:11px; color:#94a3b8; margin-bottom:4px;">target</p>
+      <p style="font-size:12px; color:#475569;">all</p>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:1.25rem;">
+    <p class="panel-label">event log</p>
+    <div id="eventLog"></div>
+  </div>
+
+
+
+</div>
+
+<script>
+  const apiBase = (window.BATTERY_API_BASE || '').replace(/\/$/, '');
+  let tick = 0;
+  let lastStatus = '';
+  let lastInputMode = '';
+  let lastDispatchStatus = '';
+  let apiErrorVisible = false;
+  const chargeHistory = Array(24).fill(100);
+
+  const ctx = document.getElementById('chart').getContext('2d');
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: Array(24).fill(''),
+      datasets: [{
+        data: [...chargeHistory],
+        borderColor: '#1D9E75',
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.4,
+        fill: true,
+        backgroundColor: 'rgba(29,158,117,0.1)'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: {
+          min: 0, max: 100,
+          ticks: { font: { size: 10 }, color: '#475569', callback: v => v + '%' },
+          grid: { color: 'rgba(255,255,255,0.05)' }
+        }
+      },
+      animation: { duration: 400 }
+    }
+  });
+
+  function getBarColor(c) {
+    if (c > 60) return '#22c55e';
+    if (c > 30) return '#f59e0b';
+    if (c > 0) return '#ef4444';
+    return '#475569';
+  }
+
+  function getHealthLabel(c) {
+    if (c > 60) return 'healthy';
+    if (c > 30) return 'low';
+    if (c > 0) return 'critical';
+    return 'empty';
+  }
+
+  function getStatusColor(s) {
+    if (s === 'charging') return '#22c55e';
+    if (s === 'discharging') return '#f59e0b';
+    if (s === 'standby') return '#94a3b8';
+    if (s === 'empty') return '#ef4444';
+    return '#94a3b8';
+  }
+
+  function generateUUID() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
+
+  function addEvent(msg, color) {
+    const log = document.getElementById('eventLog');
+    const t = new Date().toLocaleTimeString('en-AU', { hour12: false });
+    const row = document.createElement('div');
+    row.className = 'event-row';
+    row.innerHTML = '<span class="event-time">' + t + '</span><span style="color:' + color + ';">' + msg + '</span>';
+    log.prepend(row);
+    if (log.children.length > 14) log.removeChild(log.lastChild);
+  }
+
+  function inputModeLabel(mode) {
+    return String(mode || 'realistic').replace('_', ' ');
+  }
+
+  function setActiveInputMode(mode) {
+    document.querySelectorAll('[data-input-mode]').forEach(button => {
+      button.classList.toggle('active', button.dataset.inputMode === mode);
+    });
+  }
+
+  async function fetchState() {
+    const response = await fetch(`${apiBase}/api/v1/state`);
+    if (!response.ok) throw new Error('state endpoint unavailable');
+    return response.json();
+  }
+
+  async function setInputMode(mode) {
+    const response = await fetch(`${apiBase}/api/v1/input-mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode })
+    });
+    if (!response.ok) throw new Error('mode change failed');
+    addEvent('input mode: ' + inputModeLabel(mode), '#94a3b8');
+    await refresh();
+  }
+
+  function renderState(payload) {
+    tick++;
+    apiErrorVisible = false;
+    const battery = payload.battery || {};
+    const charge = Number(battery.charge_level ?? payload.charge_level ?? 0);
+    const status = battery.status || 'standby';
+    const power = Number(battery.power_supplied ?? payload.power_supplied_kw ?? 0);
+    const inputMode = payload.input_mode || payload.mode || 'realistic';
+    const modeLabel = battery.mode || inputMode;
+    const reason = battery.reason || 'awaiting battery state';
+    const statusColor = getStatusColor(status);
+    const timestamp = payload.timestamp || new Date().toISOString();
+    const eventId = payload.last_battery_message?.event_id || '—';
+    const dispatchStatus = payload.last_dispatch?.status || 'NONE';
+
+    document.getElementById('chargeVal').textContent = charge.toFixed(1) + '%';
+    document.getElementById('statusVal').textContent = status;
+    document.getElementById('statusVal').style.color = statusColor;
+    document.getElementById('powerVal').textContent = power.toFixed(1) + ' kW';
+    document.getElementById('modeVal').textContent = modeLabel;
+    document.getElementById('reasonVal').textContent = reason;
+    document.getElementById('timestampVal').textContent = timestamp;
+    document.getElementById('eventIdVal').textContent = eventId;
+    document.getElementById('seqVal').textContent = payload.sequence ?? 0;
+    setActiveInputMode(inputMode);
+
+    const bar = document.getElementById('battBar');
+    bar.style.width = charge + '%';
+    bar.style.background = getBarColor(charge);
+    document.getElementById('battLabel').textContent = charge.toFixed(0) + '% — ' + getHealthLabel(charge);
+
+    chargeHistory.push(charge);
+    chargeHistory.shift();
+    chart.data.datasets[0].data = [...chargeHistory];
+    chart.update('none');
+
+    document.getElementById('pulse').style.opacity = tick % 2 === 0 ? '1' : '0.3';
+
+    if (lastInputMode && lastInputMode !== inputMode) {
+      addEvent('input mode changed: ' + inputModeLabel(inputMode), '#94a3b8');
+    }
+    if (lastStatus && lastStatus !== status) {
+      addEvent('status: ' + status, statusColor);
+    }
+    if (lastDispatchStatus && lastDispatchStatus !== dispatchStatus) {
+      addEvent('dispatch: ' + dispatchStatus, dispatchStatus === 'APPLIED' ? '#22c55e' : '#f59e0b');
+    }
+    lastInputMode = inputMode;
+    lastStatus = status;
+    lastDispatchStatus = dispatchStatus;
+  }
+
+  async function refresh() {
+    try {
+      renderState(await fetchState());
+    } catch (error) {
+      if (!apiErrorVisible) {
+        addEvent('battery backend unavailable', '#ef4444');
+        apiErrorVisible = true;
+      }
+    }
+  }
+
+  document.querySelectorAll('[data-input-mode]').forEach(button => {
+    button.addEventListener('click', () => {
+      setInputMode(button.dataset.inputMode).catch(error => {
+        addEvent(error.message, '#ef4444');
+      });
+    });
+  });
+
+  addEvent('battery service started', '#22c55e');
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

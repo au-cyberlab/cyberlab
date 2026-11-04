@@ -1,0 +1,17 @@
+environment_vars:
+  openplc_repo: "https://github.com/thiagoralves/OpenPLC_v3.git"
+  openplc_dir: "/tmp/openplc-gas"
+  image_name: "gas-system-minimal"
+  container_name: "gas-system-test"
+  gas_power_integration_enabled: true
+  gas_power_telemetry_interval_seconds: 2
+  gas_online_power_kw: 100
+  gas_degraded_power_kw: 50
+  gas_offline_power_kw: 0
+
+ports:
+  gas:
+    port: 5001
+    service: http
+    protocol: tcp
+    machine: server

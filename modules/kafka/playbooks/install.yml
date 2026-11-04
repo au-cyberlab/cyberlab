@@ -1,0 +1,35 @@
+
+- name: Deploy Namespaces
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f namespaces.yaml
+    chdir: "{{ repo_folder }}/src/core"
+- name: Apply Custom Resource Definitions
+  ansible.builtin.shell:
+    cmd: "/usr/local/bin/kubectl apply -f crds.yaml -n kafka"
+    chdir: "{{ repo_folder }}/src/core"
+- name: Deploy Kafka
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f kafka.yaml -n kafka
+    chdir: "{{ repo_folder }}/src/applications"
+  register: result
+  until: result.rc == 0
+  retries: 10
+  delay: 10
+  ignore_errors: true
+- name: Wait for service to be ready
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl wait --for='jsonpath={.status.conditions[?(@.type=="Ready")].status}=True' kafka/applications -n kafka
+  register: result
+  until: result.rc == 0
+  retries: 10
+  delay: 10
+  ignore_errors: true
+- name: Deploy Kafka UI
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f kafka-ui.yaml
+    chdir: "{{ repo_folder }}/src/applications"
+  register: result
+  until: result.rc == 0
+  retries: 10
+  delay: 10
+  ignore_errors: true

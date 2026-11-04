@@ -1,0 +1,130 @@
+name: PR Label Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, labeled, unlabeled, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  pull-requests: write
+  issues: write
+  statuses: write
+  contents: read
+
+jobs:
+  evaluate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate labels and set status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+
+          mapfile -t LABELS < <(jq -r '.[]' <<< "$PR_LABELS")
+          has_label() {
+            for l in "${LABELS[@]}"; do
+              [ "$l" = "$1" ] && return 0
+            done
+            return 1
+          }
+
+          BREAKING=false
+          PATCH_LABEL=false
+          has_label "breaking" && BREAKING=true || true
+          has_label "patch" && PATCH_LABEL=true || true
+
+          set_status() {
+            local state="$1" desc="$2"
+            gh api -X POST "repos/${REPO}/statuses/${HEAD_SHA}" \
+              -f state="$state" \
+              -f context="pr-label-gate" \
+              -f description="$desc" >/dev/null
+          }
+
+          if $BREAKING && $PATCH_LABEL; then
+            set_status failure "Remove either 'breaking' or 'patch' label — they can't both apply."
+            echo "Conflicting labels."
+            exit 0
+          fi
+
+          if $BREAKING; then
+            CONFIRMED=$(gh api "repos/${REPO}/commits/${HEAD_SHA}/statuses" \
+              --jq '[.[] | select(.context=="pr-label-gate" and .state=="success" and (.description | startswith("Breaking change confirmed")))] | length')
+            if [ "$CONFIRMED" -gt 0 ]; then
+              echo "Already confirmed for this SHA."
+              exit 0
+            fi
+
+            set_status failure "PR is 'breaking'. A maintainer must comment '/confirm-breaking' to acknowledge."
+
+            MARKER="<!-- pr-label-gate:breaking-prompt -->"
+            EXISTING=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              --jq "[.[] | select(.body | contains(\"${MARKER}\"))] | length")
+            if [ "$EXISTING" -eq 0 ]; then
+              BODY="${MARKER}
+            :warning: This PR is labelled \`breaking\` and will trigger a **MAJOR** version bump on merge.
+
+            A repository maintainer (with write access, and not the PR author) must comment **\`/confirm-breaking\`** to acknowledge this before merge is permitted."
+              gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
+            fi
+            exit 0
+          fi
+
+          set_status success "Labels OK."
+
+  confirm:
+    if: >
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request != null &&
+      github.event.comment.body == '/confirm-breaking'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm breaking change
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          set -euo pipefail
+
+          PR_JSON=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")
+          HEAD_SHA=$(jq -r '.head.sha' <<< "$PR_JSON")
+          PR_AUTHOR=$(jq -r '.user.login' <<< "$PR_JSON")
+          HAS_BREAKING=$(jq -r '[.labels[].name] | index("breaking") != null' <<< "$PR_JSON")
+          HAS_PATCH=$(jq -r '[.labels[].name] | index("patch") != null' <<< "$PR_JSON")
+
+          if [ "$HAS_BREAKING" != "true" ]; then
+            echo "PR is not labelled breaking — ignoring /confirm-breaking."
+            exit 0
+          fi
+          if [ "$HAS_PATCH" = "true" ]; then
+            echo "PR has conflicting labels — cannot confirm until resolved."
+            exit 0
+          fi
+          if [ "$COMMENTER" = "$PR_AUTHOR" ]; then
+            echo "PR author cannot self-confirm a breaking change."
+            exit 0
+          fi
+
+          PERM=$(gh api "repos/${REPO}/collaborators/${COMMENTER}/permission" --jq '.permission')
+          if [ "$PERM" != "write" ] && [ "$PERM" != "admin" ] && [ "$PERM" != "maintain" ]; then
+            echo "Commenter ${COMMENTER} lacks write permission (has: ${PERM})."
+            exit 0
+          fi
+
+          gh api -X POST "repos/${REPO}/statuses/${HEAD_SHA}" \
+            -f state="success" \
+            -f context="pr-label-gate" \
+            -f description="Breaking change confirmed by @${COMMENTER}" >/dev/null
+
+          gh api -X POST "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" \
+            -f content="+1" >/dev/null

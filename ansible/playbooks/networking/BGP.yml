@@ -1,0 +1,45 @@
+---
+# The network needs to be created in this order to work
+- name: Setup the BGP networking on local jumpbox
+  hosts: local_jumpbox
+  tasks:
+    - name: install Quagga on local jumpbox
+      when: 'os_user == "ec2-user"'
+      ansible.builtin.include_tasks:
+        file: ./Quagga_BGP_tasks.yml
+
+    - name: install FRR on local jumpbox
+      when: 'os_user == "ubuntu"'
+      ansible.builtin.include_tasks:
+        file: ./FRR_BGP_tasks.yml
+
+- name: Setup the BGP networking on routers and the ansible machine
+  hosts: edge_routers:ansible
+  tasks:
+    - name: install Quagga on router and ansible machine
+      when: 'os_user == "ec2-user"'
+      ansible.builtin.include_tasks:
+        file: ./Quagga_BGP_tasks.yml
+
+    - name: install FRR on router and ansible machine
+      when: 'os_user == "ubuntu"'
+      ansible.builtin.include_tasks:
+        file: ./FRR_BGP_tasks.yml
+
+- name: Setup the BGP networking on other instances
+  hosts: clusters
+  tasks:
+    - name: Wait until instances can reach the outside internet
+      ansible.builtin.wait_for_connection:
+        sleep: 5
+        timeout: 60
+
+    - name: install Quagga on all other instances
+      when: 'os_user == "ec2-user"'
+      ansible.builtin.include_tasks:
+        file: ./Quagga_BGP_tasks.yml
+
+    - name: install FRR on all other instances
+      when: 'os_user == "ubuntu"'
+      ansible.builtin.include_tasks:
+        file: ./FRR_BGP_tasks.yml

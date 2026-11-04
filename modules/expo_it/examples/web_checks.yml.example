@@ -1,0 +1,32 @@
+# Example only. Replace this documentation address with a deployed web server.
+# The HTTP and HTTPS endpoints must actually listen on the ports shown here.
+apiVersion: expo-it/v1
+source_id: cyberlab-web-checks
+systems:
+  - id: web-server
+    display_name: Web server
+    hostname: 192.0.2.10
+    team: bt01
+    team_name: Blue Team 01
+services:
+  - id: http-app
+    display_name: HTTP application
+    description: Application health over HTTP on port 8081
+    system_id: web-server
+    url: http://192.0.2.10:8081/
+    scoring:
+      criticality: 1
+      check:
+        type: http
+        url: http://192.0.2.10:8081/health
+  - id: https-app
+    display_name: HTTPS application
+    description: Application health over HTTPS on port 8443
+    system_id: web-server
+    url: https://192.0.2.10:8443/
+    scoring:
+      criticality: 1
+      check:
+        type: http
+        url: https://192.0.2.10:8443/health
+        verify_tls: true

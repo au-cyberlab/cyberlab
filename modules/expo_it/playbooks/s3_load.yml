@@ -1,0 +1,66 @@
+- name: Install AWS CLI for EXPO-IT S3 download
+  ansible.builtin.package:
+    name: awscli
+    state: present
+
+- name: Create temporary EXPO-IT download directory
+  ansible.builtin.tempfile:
+    state: directory
+    path: "{{ repo_folder }}"
+    prefix: expo-s3-
+  register: expo_s3_download_dir
+
+- name: Download and load pinned EXPO-IT image
+  block:
+    - name: Download EXPO-IT image archive
+      ansible.builtin.command:
+        argv:
+          - aws
+          - s3
+          - cp
+          - "s3://{{ expo_s3_bucket }}/{{ expo_s3_key }}"
+          - "{{ expo_s3_download_dir.path }}/image.tar.gz"
+          - --region
+          - "{{ expo_s3_region }}"
+          - --no-progress
+      environment:
+        AWS_ACCESS_KEY_ID: "{{ expo_s3_access_key_id }}"
+        AWS_SECRET_ACCESS_KEY: "{{ expo_s3_secret_access_key }}"
+        AWS_DEFAULT_REGION: "{{ expo_s3_region }}"
+        AWS_EC2_METADATA_DISABLED: "true"
+      no_log: true
+
+    - name: Check EXPO-IT archive SHA-256
+      ansible.builtin.stat:
+        path: "{{ expo_s3_download_dir.path }}/image.tar.gz"
+        checksum_algorithm: sha256
+      register: expo_s3_archive
+
+    - name: Reject an unexpected EXPO-IT archive
+      ansible.builtin.assert:
+        that:
+          - expo_s3_archive.stat.checksum == expo_s3_sha256
+        fail_msg: The downloaded EXPO-IT S3 archive does not match expo_s3_sha256.
+
+    - name: Load EXPO-IT image archive into Docker
+      ansible.builtin.command:
+        argv:
+          - docker
+          - load
+          - --input
+          - "{{ expo_s3_download_dir.path }}/image.tar.gz"
+
+    - name: Verify EXPO-IT image tag was loaded
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - "{{ expo_s3_image }}"
+      changed_when: false
+  always:
+    - name: Remove temporary EXPO-IT image archive
+      ansible.builtin.file:
+        path: "{{ expo_s3_download_dir.path }}"
+        state: absent
+      when: expo_s3_download_dir.path is defined

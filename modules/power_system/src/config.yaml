@@ -1,0 +1,28 @@
+port: 9003
+required_load_kw: 80.0
+input_timeout_s: 30.0
+input_mode: realistic
+cycle_interval_s: 1.0
+auto_tick_enabled: true
+feeder_default_interval_s: 10.0
+subscription_stream_interval_s: 1.0
+dispatch_policy:
+  id: default-water-gas-battery
+  source_priority:
+    - water0
+    - gas0
+    - battery0
+  battery_min_soc_pct: 10.0
+  load_shed_enabled: true
+history_storage_path: data/power_system_history.sqlite3
+history_query_limit: 200
+history_aggregate_default_bucket_ms: 60000
+history_retention_max_rows:
+  communication_events: 50000
+  system_log_entries: 50000
+  timedata_samples: 90000
+  dispatch_ack_events: 20000
+  alert_lifecycle_events: 20000
+exchange_log_limit: 64
+system_log_limit: 128
+timedata_limit: 90000

@@ -1,0 +1,11 @@
+- name: Create a local file
+  ansible.builtin.file:
+    path: "/home/{{ os_user }}/test_patch.txt"
+    state: touch
+    mode: '0644'
+
+- name: Add text to file
+  ansible.builtin.lineinfile:
+    path: "/home/{{ os_user }}/test_patch.txt"
+    line: "{{ text }}"
+    state: present

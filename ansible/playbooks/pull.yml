@@ -1,0 +1,18 @@
+---
+- name: Pull files from github
+  hosts: master-node
+  connection: ssh
+  remote_user: ubuntu
+  become: true
+  tasks:
+    - name: Clone repo
+      ansible.builtin.shell: "git clone --no-checkout https://{{ hostvars.localhost.pat }}@{{ github_url }} repo"
+    - name: Initialise sparse checkout
+      ansible.builtin.shell:
+        cmd: "git sparse-checkout init --cone && git sparse-checkout set {{ item }}"
+        chdir: "repo"
+      loop: "{{ folder_paths }}"
+    - name: checkout
+      ansible.builtin.shell:
+        cmd: "git checkout"
+        chdir: "repo"

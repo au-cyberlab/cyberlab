@@ -1,0 +1,4 @@
+- hosts: power_system
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../../../expo_it_config/playbooks/deploy.yml

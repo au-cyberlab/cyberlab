@@ -1,0 +1,42 @@
+environment_name: phase1-demo-lab
+attack_id: phase1-lab-demo
+objective: create and push `demo` file into /tmp/test/ of destinational machine 
+objective_type: foothold_then_enum
+objective_constraints:
+  no_rescan_after_target_selected: true
+  prioritize_access_after_scan: true
+
+artifacts_directory: state/artifacts
+
+candidate_targets: []
+
+bruteforce:
+  ssh:
+    port: 22
+    service: ssh
+    tier1:
+      usernames:
+        - victim
+        - root
+        - admin
+      passwords:
+        - victim
+        - root
+        - admin
+        - 123456
+        - password
+    tier2:
+      usernames:
+        - root
+        - admin
+        - user
+        - victim
+        - alice
+      passwords:
+        - root123
+        - admin123
+        - password123
+        - user123
+        - guest123
+        - victim
+        - password

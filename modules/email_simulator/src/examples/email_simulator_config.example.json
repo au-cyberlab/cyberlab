@@ -1,0 +1,35 @@
+{
+  "smtp": {
+    "enabled": false,
+    "host": "server.web.mail",
+    "connect_host": "",
+    "tls_server_name": "",
+    "port": 465,
+    "username": "<email_address>",
+    "password": "<password>",
+    "sender": ""
+  },
+  "imap": {
+    "enabled": false,
+    "host": "server.web.mail",
+    "connect_host": "",
+    "tls_server_name": "",
+    "port": 993,
+    "username": "<email_address>",
+    "password": "<password>",
+    "mailbox": "INBOX",
+    "limit": 20
+  },
+  "recipients": {
+    "single": "cyberlab-team@example.com",
+    "file": ""
+  },
+  "kafka": {
+    "bootstrap_servers": "server.kafka.lab:32000",
+    "topic": "cyberlab.power.output",
+    "client_id": "email_simulator",
+    "group_id": "email_simulator",
+    "auto_offset_reset": "latest",
+    "poll_timeout_ms": 1000
+  }
+}

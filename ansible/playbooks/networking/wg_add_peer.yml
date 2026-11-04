@@ -1,0 +1,26 @@
+---
+- name: Add peer to jumpbox
+  hosts: main_jumpbox
+  become: true
+  tasks:
+    - name: Grab public key
+      ansible.builtin.slurp:
+        src: "/home/{{ hostvars['ansible_machine']['os_user'] }}/wg/{{ lookup('ansible.builtin.env', 'WG_USER') }}/publickey"
+      register: pubkey
+      delegate_to: ansible_machine
+      delegate_facts: false
+    - name: Grab IP
+      ansible.builtin.slurp:
+        src: "/home/{{ hostvars['ansible_machine']['os_user'] }}/wg/{{ lookup('ansible.builtin.env', 'WG_USER') }}/ip"
+      register: ip
+      delegate_to: ansible_machine
+      delegate_facts: false
+    - name: Create peer fragment
+      ansible.builtin.template:
+        src: templates/wg0-ext-peer.conf.j2
+        dest: "/etc/cyberlab/wireguard/fragments/{{ lookup('ansible.builtin.env', 'WG_USER') }}.conf"
+        owner: root
+        group: root
+        mode: "0600"
+    - name: Render and reload WireGuard
+      ansible.builtin.command: /usr/local/bin/cyberlab-reload-wireguard.sh

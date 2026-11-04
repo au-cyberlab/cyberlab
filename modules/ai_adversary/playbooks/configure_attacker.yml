@@ -1,0 +1,100 @@
+- name: Make python3 command use Python 3.11
+  ansible.builtin.file:
+    src: /usr/bin/python3.11
+    dest: /usr/local/bin/python3
+    state: link
+    force: yes
+  become: yes
+
+- name: Check python3 version
+  ansible.builtin.command:
+    cmd: python3 --version
+  register: python3_version
+
+- name: Output python3 version
+  ansible.builtin.debug:
+    var: python3_version.stdout
+
+- name: Clone Caldera
+  ansible.builtin.git:
+    repo: https://github.com/mitre/caldera.git
+    dest: /opt/caldera
+    version: 5.3.0
+    recursive: true
+
+- name: Restart docker service
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+    enabled: true
+    daemon_reload: true
+
+- name: Build Caldera Docker image
+  ansible.builtin.command:
+    cmd: docker build --build-arg WIN_BUILD=true . -t caldera:server
+    chdir: /opt/caldera
+
+- name: Remove old Caldera container if exists
+  ansible.builtin.command:
+    cmd: docker rm -f caldera
+  ignore_errors: true
+
+- name: Run Caldera container
+  ansible.builtin.command:
+    cmd: docker run -d --name caldera --restart unless-stopped -p 8888:8888 -p 7010:7010 -p 7011:7011/udp -p 7012:7012 caldera:server
+
+- name: Install Ollama
+  ansible.builtin.shell:
+    cmd: curl -fsSL https://ollama.com/install.sh | sh
+
+- name: Start Ollama
+  ansible.builtin.service:
+    name: ollama
+    state: started
+    enabled: true
+
+- name: Pull small model
+  ansible.builtin.command:
+    cmd: ollama pull qwen2.5:1.5b
+
+- name: Get .env file
+  ansible.builtin.template:
+    src: templates/attacker.env.j2
+    dest: "{{ repo_folder }}/src/.env"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Configure CALDERA_BASE_URL
+  ansible.builtin.lineinfile:
+    path: "{{ repo_folder }}/src/.env"
+    regexp: '^CALDERA_BASE_URL='
+    line: "CALDERA_BASE_URL=http://{{ ansible_default_ipv4.address }}:8888"
+
+- name: Read Caldera API key
+  ansible.builtin.shell:
+    cmd: "docker exec caldera grep '^api_key_red:' /usr/src/app/conf/local.yml | awk '{print $2}'"
+  register: caldera_api_key
+
+- name: Configure CALDERA_API_KEY
+  ansible.builtin.lineinfile:
+    path: "{{ repo_folder }}/src/.env"
+    regexp: '^CALDERA_API_KEY='
+    line: "CALDERA_API_KEY={{ caldera_api_key.stdout }}"
+
+- name: Create Python virtual environment
+  ansible.builtin.command:
+    cmd: python3 -m venv venv
+    chdir: "{{ repo_folder }}/src"
+  args:
+    creates: "{{ repo_folder }}/src/venv/bin/activate"
+
+- name: Install Python dependencies
+  ansible.builtin.command:
+      cmd: venv/bin/python -m pip install -r requirements.txt
+      chdir: "{{ repo_folder }}/src"
+
+- name: Start AI Adversary
+  ansible.builtin.shell:
+    cmd: ./venv/bin/python -m app.main > ai_adversary.log 2>&1 &
+    chdir: "{{ repo_folder }}/src"

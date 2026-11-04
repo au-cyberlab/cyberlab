@@ -1,0 +1,141 @@
+- name: Clone wazuh-kubernetes repo
+  ansible.builtin.shell: 'git clone https://github.com/wazuh/wazuh-kubernetes.git -b $(git ls-remote --tags --sort="v:refname" https://github.com/wazuh/wazuh-kubernetes | grep -o "v[0-9]*.[0-9]*.[0-9]*$" | tail -n 1) --depth=1'
+
+- name: Remove kustomization from wazuh-kubernetes
+  ansible.builtin.file:
+    path: /home/{{ os_user }}/wazuh-kubernetes/envs/local-env/kustomization.yml
+    state: absent
+
+- name: Move patches from wazuh-kubernetes to local repo
+  ansible.builtin.copy:
+    src: /home/{{ os_user }}/wazuh-kubernetes/envs/local-env/
+    dest: "{{ repo_folder }}/src/patches/config/"
+    remote_src: true
+- name: Move cluster resources into folder
+  ansible.builtin.template:
+    src: templates/cluster-resources.yml.j2
+    dest: "{{ repo_folder }}/src/patches/config/cluster-resources.yml"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+- name: Generate Certificates
+  ansible.builtin.shell:
+    cmd: "./{{ item }}/generate_certs.sh"
+    chdir: /home/{{ os_user }}/wazuh-kubernetes/wazuh/certs
+  loop:
+    - ./indexer_cluster
+    - ./dashboard_http
+
+- name: Copy wazuh folder from wazuh-kubernetes to repo folder
+  ansible.builtin.copy:
+    dest: "{{ repo_folder }}/src/patches/config/"
+    src: "/home/{{ os_user }}/wazuh-kubernetes/wazuh"
+    remote_src: true
+
+- name: Apply kustomizations
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -k {{ repo_folder }}/src/patches/config
+  ignore_errors: true
+- name: Reapply custom storage class
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl delete sc wazuh-storage && /usr/local/bin/kubectl apply -f wazuh-sc.yml
+    chdir: "{{ repo_folder }}/src/siem"
+- name: Wait for pods to be ready # we need to wait for wazuh to be completely setup across all pods
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl wait --for=condition=Ready pods --all -n wazuh --timeout=600s
+- name: Apply patches
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -k patches
+    chdir: "{{ repo_folder }}/src"
+  ignore_errors: true
+- name: Restart statefulset
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl rollout restart statefulset/wazuh-manager-master -n wazuh && /usr/local/bin/kubectl rollout restart statefulset/wazuh-manager-worker -n wazuh
+- name: Wait for pods to be ready # we need to wait for wazuh to be completely setup across all pods
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl wait --for=condition=Ready pods --all -n wazuh --timeout=600s
+- name: Disable agent registration auth for workers
+  ansible.builtin.shell:
+    cmd: |
+        /usr/local/bin/kubectl -n wazuh exec -it wazuh-manager-worker-{{ item }} -- /bin/bash -lc '
+          sed -i -E "/<auth>/,/<\/auth>/ s|<use_password>[^<]+</use_password>|<use_password>no</use_password>|" /var/ossec/etc/ossec.conf
+          sed -i -E "/<auth>/,/<\/auth>/ s|<port>[0-9]+</port>|<port>1515</port>|" /var/ossec/etc/ossec.conf
+          sed -i "/<auth>/,/<\/auth>/{ /<password>.*<\/password>/d; }" /var/ossec/etc/ossec.conf
+          rm -f /var/ossec/etc/authd.pass || true
+          /var/ossec/bin/wazuh-control restart || /var/ossec/bin/wazuh-control start
+        '
+  loop: "{{ range(0, spec['worker']['replicas'], 1) | list }}"
+  ignore_errors: true
+  register: result
+  until: result.rc == 0
+  retries: 25
+  delay: 10
+- name: Disable agent registration auth for masters
+  ansible.builtin.shell:
+    cmd: |
+        /usr/local/bin/kubectl -n wazuh exec -it wazuh-manager-master-{{ item }} -- /bin/bash -lc '
+          sed -i -E "/<auth>/,/<\/auth>/ s|<use_password>[^<]+</use_password>|<use_password>no</use_password>|" /var/ossec/etc/ossec.conf
+          sed -i -E "/<auth>/,/<\/auth>/ s|<port>[0-9]+</port>|<port>1515</port>|" /var/ossec/etc/ossec.conf
+          sed -i "/<auth>/,/<\/auth>/{ /<password>.*<\/password>/d; }" /var/ossec/etc/ossec.conf
+          rm -f /var/ossec/etc/authd.pass || true
+          /var/ossec/bin/wazuh-control restart || /var/ossec/bin/wazuh-control start
+        '
+  loop: "{{ range(0, spec['master']['replicas'], 1) | list }}"
+  ignore_errors: true
+  register: result
+  until: result.rc == 0
+  retries: 25
+  delay: 10
+
+- name: Save value
+  ansible.builtin.set_fact:
+    wazuh_ip: "{{ ansible_host }}"
+  delegate_to: localhost
+  delegate_facts: true
+- name: Grab worker port value
+  ansible.builtin.shell:
+    cmd: sudo kubectl get -n wazuh svc/wazuh-workers -o=jsonpath='{.spec.ports[0].nodePort}'
+  register: wazuh_port
+- name: Save port value
+  ansible.builtin.set_fact:
+    worker_port: "{{ wazuh_port.stdout_lines[0] }}"
+  delegate_to: localhost
+  delegate_facts: true
+- name: Grab registration port value
+  ansible.builtin.shell:
+    cmd: sudo kubectl get -n wazuh svc/wazuh -o json | yq -r '.spec.ports[] | select(.name=="registration")' | yq -r .nodePort
+  register: wazuh_port
+- name: Save port value
+  ansible.builtin.set_fact:
+    register_port: "{{ wazuh_port.stdout_lines[0] }}"
+  delegate_to: localhost
+  delegate_facts: true
+- name: Populate ossec.conf
+  ansible.builtin.shell:
+    cmd: "sed 's/WAZUH_IP/'{{ hostvars['localhost']['wazuh_ip'] }}'/g' ossec.xml | sed 's/WAZUH_WORKERS_PORT/'{{ hostvars['localhost']['worker_port'] }}'/g' | sed 's/WAZUH_REGISTRATION_PORT/'{{ hostvars['localhost']['register_port'] }}'/g' > ossec.temp"
+    chdir: "{{ repo_folder }}/src/agent"
+- name: Grab ossec.conf from wazuh-master
+  ansible.builtin.fetch:
+    src: "{{ repo_folder }}/src/agent/ossec.temp"
+    dest: "/home/{{ hostvars['ansible_machine']['os_user'] }}/wazuh_confs/base-{{ inventory_hostname }}-ossec.temp"
+    flat: yes
+- name: Change owner of ossec-temp
+  ansible.builtin.file:
+    path: "/home/{{ hostvars['ansible_machine']['os_user'] }}/wazuh_confs/base-{{ inventory_hostname }}-ossec.temp"
+    owner: "{{ hostvars['ansible_machine']['os_user'] }}"
+    group: "{{ hostvars['ansible_machine']['os_user'] }}"
+  delegate_to: ansible_machine
+- name: Populate ossec.conf with agent name
+  ansible.builtin.shell:
+    cmd: sed 's/AGENT_NAME/'{{ inventory_hostname }}-agent'/g' ossec.temp > ossec.conf
+    chdir: "{{ repo_folder }}/src/agent"
+- name: Copy ossec.conf to target folder
+  ansible.builtin.copy:
+    src: "{{ repo_folder }}/src/agent/ossec.conf"
+    dest: /var/ossec/etc/ossec.conf
+    remote_src: true
+
+- name: Restart wazuh-agent
+  ansible.builtin.systemd:
+    state: restarted
+    name: wazuh-agent

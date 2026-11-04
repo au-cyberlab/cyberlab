@@ -1,0 +1,28 @@
+{% for subnet in env_subnet %}
+ip prefix-list CROSS-DEPLOYMENT seq {{ loop.index * 5 }} permit {{ subnet }} le 32
+{% endfor %}
+route-map CROSS-DEPLOYMENT permit 10
+ match ip address prefix-list CROSS-DEPLOYMENT
+exit
+route-map CROSS-DEPLOYMENT-LEARNED permit 10
+ match interface xd-router
+exit
+interface xd-router
+ ip ospf network point-to-point
+ ip ospf area 0
+exit
+router ospf
+ ospf router-id {{ other_ip }}
+{# summaries come before redistribution so no lab subnet is advertised on its own #}
+{% for subnet in env_subnet %}
+ summary-address {{ subnet }}
+{% endfor %}
+ redistribute bgp route-map CROSS-DEPLOYMENT
+ redistribute connected route-map CROSS-DEPLOYMENT
+exit
+{# other members' routes go into this deployment's BGP, so lab hosts reach them through the jumpbox #}
+router bgp {{ BGP_IDs[ansible_host] }}
+ address-family ipv4 unicast
+  redistribute ospf route-map CROSS-DEPLOYMENT-LEARNED
+ exit-address-family
+exit

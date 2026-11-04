@@ -1,0 +1,167 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: mastodon
+  namespace: applications
+spec:
+  install:
+    disableHooks: true
+    disableWait: false
+    timeout: 10m
+  upgrade:
+    disableHooks: false
+    timeout: 10m
+  interval: 5m
+  timeout: 10m
+  chart:
+    spec:
+      chart: mastodon
+      reconcileStrategy: ChartVersion
+      version: 1.0.3
+      sourceRef:
+        kind: HelmRepository
+        name: bitnami
+  values:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/mastodon
+      tag: 4.4.2
+    apache:
+      image:
+        registry: docker.io
+        repository: bitnamilegacy/apache
+        tag: 2.4.62
+      service:
+        type: ClusterIP
+    localDomain: "cyberlab.mastodon"
+    webDomain: "cyberlab.mastodon"
+    enableSearches: false
+    enableS3: true
+    adminUser: "cyberlabadmin"
+    adminEmail: "cyberlabadmin@localhost"
+    adminPassword: "password"
+    activeRecordEncryptionDeterministicKey: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+    activeRecordEncryptionKeyDerivationSalt: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+    activeRecordEncryptionPrimaryKey: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+    otpSecret: "k3c9i6d7k8jfi9s0n8l2p7a6s3j0d9q1"
+    secretKeyBase: "6fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+
+    persistence:
+      enabled: true
+      size: 8Gi
+      storageClass: longhorn
+
+
+    redis:
+      enabled: true
+      image:
+        registry: docker.io
+        repository: bitnamilegacy/redis
+        tag: 7.0.15
+      auth:
+        password: password
+      master:
+        persistence:
+          enabled: false
+
+    elasticsearch:
+      enabled: false
+
+    postgresql:
+      enabled: true
+      image:
+        registry: docker.io
+        repository: bitnamilegacy/postgresql
+        tag: 15.1.0
+      auth:
+        username: bn_mastodon
+        password: password
+        database: mastodon_production
+      primary:
+        persistence:
+          enabled: false
+
+    minio:
+      enabled: true
+      image:
+        registry: docker.io
+        repository: bitnamilegacy/minio
+        tag: 2022.12.12
+      auth:
+        rootUser: admin
+        rootPassword: password
+      persistence:
+        enabled: false
+
+    s3:
+      endpoint: http://mastodon-minio:80
+      bucket: mastodon-media
+      region: us-east-1
+      forcePathStyle: true
+
+    extraEnvVars:
+      - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+        value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+      - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+        value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+      - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+        value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+
+    initJob:
+      migrateAndCreateAdmin:
+        enabled: false
+        migrateDB: false
+        migrateElasticsearch: false
+        createAdmin: false
+        extraEnvVars:
+          - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+            value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+          - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+            value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+          - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+            value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+      precompileAssets:
+        enabled: false
+        extraEnvVars:
+          - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+            value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+          - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+            value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+          - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+            value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+
+
+    web:
+      resources:
+        limits:
+          memory: 2Gi
+        requests:
+          memory: 1Gi
+      extraEnvVars:
+        - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+        - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+        - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+
+    streaming:
+      extraEnvVars:
+        - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+        - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+        - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+
+    sidekiq:
+      extraEnvVars:
+        - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+        - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+        - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+
+    waitForS3:
+      tlsSkipVerify: true

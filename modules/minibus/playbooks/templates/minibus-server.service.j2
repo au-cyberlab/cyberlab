@@ -1,0 +1,16 @@
+[Unit]
+Description=Cyber Minibus Backend Service
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory={{ repo_folder }}/src/server
+EnvironmentFile={{ repo_folder }}/src/server/.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+User={{ os_user }}
+
+[Install]
+WantedBy=multi-user.target

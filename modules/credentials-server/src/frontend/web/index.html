@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>CyberLab Credentials Generator</title>
+        <link rel="stylesheet" href="styles/main.css"/>
+    </head>
+    <body>
+        <main>
+
+            <div id="form">
+                <h1>CyberLab Credentials</h1> <br>
+                <label for="name">Name:</label> <br>
+                <input type="text" name="name" id="username"/><br>
+                <label for="secret">Secret:</label><br>
+                <input type="password" name="secret" id="secret"/><br>
+                <button onclick="submitForm()">Generate my keys!</button> <br>
+                <a class="button" id="download-button" onclick="disableDownload()">Download Credentials</a>
+                <p id="status" style="display: none;">Generating your credentials...</p>
+            </div>
+            
+        </main>
+    </body>
+    <script>
+      function submitForm() {
+        var xhttp = new XMLHttpRequest();
+        document.getElementById("status").style = "display: block;"
+        username = document.getElementById("username").value;
+        password = document.getElementById("secret").value;
+        xhttp.open("POST", "/request_key", true)
+        xhttp.setRequestHeader("Content-Type", "application/json")
+        xhttp.onreadystatechange = function() {//Call a function when the state changes.
+            if(xhttp.readyState == 4 && xhttp.status == 200) {
+
+                res = JSON.parse(xhttp.responseText);
+
+                content = `# WireGuard VPN Client Config for CyberLab
+# Generated for peer: ${username}
+
+[Interface]
+Address = ${res.ip}
+PrivateKey = ${res.wg_priv}
+DNS = ${res.dns}
+
+[Peer]
+PublicKey = ${res.wg_pub}
+Endpoint = ${res.pub_ip}:51820
+AllowedIPs = ${res.allowed}
+PersistentKeepalive = 25`;
+
+                const file = new Blob([content], {type: 'text/plain'});
+                const link = document.getElementById("download-button");
+                link.classList.add("active")
+                link.href = URL.createObjectURL(file);
+                link.download = `${username}.conf`
+                document.getElementById("status").innerText = "Your credentials are ready!"
+            }
+        }
+        xhttp.send(JSON.stringify({
+          "username": username,
+          "password": password
+        }))
+      }
+      function disableDownload() {
+        const link = document.getElementById("download-button");
+        link.classList.remove("active");
+        URL.revokeObjectURL(link.href);
+        document.getElementById("status").style = "display: none;"
+        document.getElementById("status").innerText = "Generating your credentials..."
+      }
+    </script>
+</html>

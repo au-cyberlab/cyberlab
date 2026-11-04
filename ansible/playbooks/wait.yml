@@ -1,0 +1,14 @@
+---
+- name: Wait for batch to be done
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Wait for batch to be done
+      ansible.builtin.find:
+        paths: "/home/{{ os_user }}/ansible/done"
+        patterns: "*.done"
+        recurse: no
+      register: found
+      until: found.files | length >= (batch_size|int)
+      retries: 120
+      delay: 10

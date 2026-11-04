@@ -1,0 +1,18 @@
+name: Student project
+description: Student project proposal
+labels: ["project"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: One sentence summary of project
+      placeholder: A foo system that does x, y and z, and integrates with bar.
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Detailed description of project
+      placeholder: Put the project description you posted in Discord in here with any modifications you want to add after doing background research.
+    validations:
+      required: true

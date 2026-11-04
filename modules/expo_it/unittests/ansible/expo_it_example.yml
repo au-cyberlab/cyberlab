@@ -1,0 +1,12 @@
+- hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../../playbooks/validate.yml
+    - name: Confirm EXPO-IT example settings were loaded
+      ansible.builtin.assert:
+        that:
+          - expo_teams | map(attribute='id') | list == ['bt01', 'bt02', 'bt03']
+          - expo_example_users | map(attribute='team') | list == ['bt01', 'bt02', 'bt03']
+          - not expo_pages.credentials.enabled
+          - not expo_pages.credentials.show_in_menu

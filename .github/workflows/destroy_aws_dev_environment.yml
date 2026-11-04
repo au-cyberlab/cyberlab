@@ -1,0 +1,51 @@
+name: Destroy dev AWS Environment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  Destroy-Dev-AWS-Env:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: AWS CLI Login
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ secrets.ROLE_TO_ASSUME }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ap-southeast-2
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.11
+
+      - name: Install requirements
+        run: |
+          pip install -r ./src/backends/aws/requirements.txt
+          curl -fsSL https://get.pulumi.com | sh -s -- --version 3.272.0
+          echo "$HOME/.pulumi/bin" >> "$GITHUB_PATH"
+
+      - name: Login Pulumi
+        run: pulumi login ${{ secrets.PULUMI_URL }}
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+
+      - name: Get branch name
+        id: workflow_branch
+        run: echo "branch=${GITHUB_REF##*/}" >> $GITHUB_OUTPUT
+
+      - name: Destroy it
+        run: python3 -u ./src/backends/aws/DestroyEnv.py
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          ACTION_RUNNER: ${{ github.actor }}
+          WORKFLOW_BRANCH: ${{ steps.workflow_branch.outputs.branch}}
+          PYTHONPATH: ./src/..

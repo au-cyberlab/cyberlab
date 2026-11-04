@@ -1,0 +1,15 @@
+services:
+  web:
+    image: {{ expo_s3_image | tojson }}
+    env_file:
+      - path: ./runtime.env
+        format: raw
+    ports:
+      - "0.0.0.0:8080:8000"
+    volumes:
+      - expo_data:/data
+      - ./config:/config/expo-it:ro
+    restart: unless-stopped
+
+volumes:
+  expo_data:

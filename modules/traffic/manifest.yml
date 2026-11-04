@@ -1,0 +1,12 @@
+version: 1.0
+kind: system
+dependencies:
+  package:
+    python3-flask: latest
+    python3-requests: latest
+    git: latest
+    libglu1-mesa: latest
+    libxcursor1: latest
+    libxrandr2: latest
+    libxi6: latest
+    libxinerama1: latest

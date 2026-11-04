@@ -1,0 +1,15 @@
+version: 1.0
+kind: system
+dependencies:
+  installer:
+    docker: latest
+    github: latest
+
+  package:
+    git: latest
+    curl: latest
+    python3: latest
+
+  system:
+    external:
+      power_system: latest

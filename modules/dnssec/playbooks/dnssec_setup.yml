@@ -1,0 +1,280 @@
+---
+- name: Gather ipv6 address
+  ansible.builtin.setup:
+    gather_subset:
+      - all_ipv6_addresses
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ groups['all'] }}"
+
+- name: Remove certs folder
+  ansible.builtin.file:
+    path: "/etc/coredns/certs"
+    state: absent
+- name: Remove keys folder
+  ansible.builtin.file:
+    path: "/etc/coredns/keys"
+    state: absent
+- name: Remove configs folder
+  ansible.builtin.file:
+    path: "/etc/coredns/conf"
+    state: absent
+
+- name: Create hidden certs folder
+  ansible.builtin.file:
+    path: "/etc/coredns/certs/"
+    state: directory
+- name: Create Certificate Authority
+  ansible.builtin.shell:
+    cmd: |
+      openssl req -x509 -new -newkey rsa:4096 -sha256 -days 265 -nodes \
+        -keyout "ca-key.pem" -out "ca.crt" \
+        -subj "/C={{ country }}/ST={{ state }}/L={{ location }}/O={{ org }}/CN={{ ca }}"
+    chdir: "/etc/coredns/certs/"
+- name: Create Config for Signing
+  ansible.builtin.blockinfile:
+    marker: ""
+    path: "/etc/coredns/certs/csr.conf"
+    create: true
+    block: |
+      [ req ]
+      default_bits       = 4096
+      distinguished_name = dn
+      req_extensions     = req_ext
+      prompt             = no
+
+      [ dn ]
+      CN = server.dns.lab
+
+      [ req_ext ]
+      subjectAltName = @alt_names
+
+      [ alt_names ]
+      DNS.1 = server.dns.lab
+      DNS.2 = *.mail
+      DNS.3 = *.lab
+      IP.1  = {{ hostvars['dns_server']['ansible_host'] }}
+      IP.2  = {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }}
+- name: Create CSR
+  ansible.builtin.shell:
+    cmd: openssl req -new -newkey rsa:4096 -nodes -keyout server-key.pem -out server.csr -config ./csr.conf
+    chdir: "/etc/coredns/certs/"
+- name: Sign cert with CA
+  ansible.builtin.shell:
+    cmd: openssl x509 -req -in server.csr -CA ca.crt -CAkey ca-key.pem -CAcreateserial -out server.pem -days 365 -sha256 -extensions req_ext -extfile ./csr.conf
+    chdir: "/etc/coredns/certs/"
+- name: Mail Certs Generation
+  ansible.builtin.include_tasks:
+    file: ./mail_certs.yml
+  loop: "{{ groups['email'] }}"
+  loop_control:
+    loop_var: server
+  when:
+    - '"email" in groups'
+    - "hostvars[server]['role'] == 'server'"
+
+
+
+- name: Stop bind9 (named) service
+  ansible.builtin.systemd:
+    name: named
+    state: stopped
+    enabled: false
+  ignore_errors: true
+
+- name: Get IPv4 subnet
+  ansible.builtin.set_fact:
+    ip_list: "{{ ansible_host | split('.') }}"
+- name: Set ipv4 subnet var
+  ansible.builtin.set_fact:
+    subnet: "{{ ip_list[2] }}.{{ ip_list[1] }}.{{ ip_list[0] }}"
+- name: Create keys folder
+  ansible.builtin.file:
+    path: "/etc/coredns/keys/"
+    state: directory
+- name: Create KSK key for each zone
+  ansible.builtin.shell:
+    cmd: "dnssec-keygen -a ECDSAP256SHA256 -f KSK -K . -n ZONE '{{ item }}.lab' >/dev/null"
+    chdir: "/etc/coredns/keys/"
+  loop: "{{ envs }}"
+- name: Create KSK key for home zone
+  ansible.builtin.shell:
+    cmd: "dnssec-keygen -a ECDSAP256SHA256 -f KSK -K . -n ZONE '{{ item }}' >/dev/null"
+    chdir: "/etc/coredns/keys/"
+  loop:
+    - lab
+    - server.dns.lab
+    - ip6.arpa
+    - "{{ subnet }}.in-addr.arpa"
+    - mail
+- name: Create ZSK key for each zone
+  ansible.builtin.shell:
+    cmd: "dnssec-keygen -a ECDSAP256SHA256 -K . -n ZONE '{{ item }}.lab' >/dev/null"
+    chdir: "/etc/coredns/keys/"
+  loop: "{{ envs }}"
+- name: Create ZSK key for home zone
+  ansible.builtin.shell:
+    cmd: "dnssec-keygen -a ECDSAP256SHA256 -K . -n ZONE '{{ item }}' >/dev/null"
+    chdir: "/etc/coredns/keys/"
+  loop:
+    - lab
+    - server.dns.lab
+    - ip6.arpa
+    - "{{ subnet }}.in-addr.arpa"
+    - mail
+
+
+- name: Create additional config folder
+  ansible.builtin.file:
+    path: /etc/coredns/conf
+    state: directory
+- name: Create configs for each zone
+  ansible.builtin.include_tasks:
+    file: ./config_gen.yml
+  loop: "{{ ['lab', 'server.dns', 'mail', 'ip6.arpa', subnet+'.in-addr.arpa' ,envs] | flatten(1) }}"
+  loop_control:
+    loop_var: env
+
+
+- name: Remove Corefile
+  ansible.builtin.file:
+    path: "/etc/coredns/Corefile"
+    state: absent
+- name: Update Zones in Corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    create: true
+    marker: ""
+    block: |
+      {{ item }}.lab:53 {
+        file ./zones/db.{{ item }}.lab
+        import ./conf/{{ item }}.conf
+        log
+      }
+      tls://{{ item }}.lab:853 {
+        file ./zones/db.{{ item }}.lab
+        import ./conf/{{ item }}.conf
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        log
+      }
+  loop: "{{ envs }}"
+- name: Update dns zone in Corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      server.dns.lab:53 {
+        hosts {
+          {{ hostvars['dns_server']['ansible_host'] }} server.dns.lab
+          {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }} server.dns.lab
+          fallthrough
+        }
+        import ./conf/server.dns.conf
+        log
+      }
+      tls://server.dns.lab:853 {
+        hosts {
+          {{ hostvars['dns_server']['ansible_host'] }} server.dns.lab
+          {{ hostvars['dns_server']['ansible_facts']['all_ipv6_addresses'][0] }} server.dns.lab
+          fallthrough
+        }
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        import ./conf/server.dns.conf
+        log
+      }
+- name: Update dns zone in Corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      lab:53 {
+        file ./zones/db.lab
+        import ./conf/lab.conf
+        log
+      }
+      tls://lab:853 {
+        file ./zones/db.lab
+        import ./conf/lab.conf
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        log
+      }
+- name: Write base zones in corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      .:53 {
+        forward . 10.0.0.2
+        chaos
+        log
+        errors
+        cache
+      }
+      tls://.:853 {
+        forward . 10.0.0.2
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        chaos
+        log
+        errors
+        cache
+      }
+      mail {
+        file ./zones/db.mail
+        import ./conf/mail.conf
+        log
+      }
+      tls://mail:853 {
+        file ./zones/db.mail
+        import ./conf/mail.conf
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        log
+      }
+- name: Write reverse zones into corefile
+  ansible.builtin.blockinfile:
+    path: "/etc/coredns/Corefile"
+    marker: ""
+    block: |
+      {{ subnet }}.in-addr.arpa:53 {
+        file ./zones/db.{{ subnet }}.in-addr.arpa
+        import ./conf/{{ subnet }}.in-addr.arpa.conf
+        log
+        errors
+      }
+      ip6.arpa:53 {
+        file ./zones/db.ip6.arpa
+        import ./conf/ip6.arpa.conf
+        log
+        errors
+      }
+      tls://{{ subnet }}.in-addr.arpa:853 {
+        file ./zones/db.{{ subnet }}.in-addr.arpa
+        import ./conf/{{ subnet }}.in-addr.arpa.conf
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        log
+        errors
+      }
+      tls://ip6.arpa:853 {
+        file ./zones/db.ip6.arpa
+        import ./conf/ip6.arpa.conf
+        tls ./certs/server.pem ./certs/server-key.pem ./certs/ca.crt
+        log
+        errors
+      }
+# This rebuilds the Corefile from scratch, so the dns module's cross-deployment
+# blocks have to be added again.
+- name: Add cross-deployment names
+  ansible.builtin.include_tasks:
+    file: ~/modules/dns/playbooks/cross_deployment.yml
+  when: hostvars['ansible_machine']['cross_deployment'] | default(false)
+
+- name: Fetch certs from dns server
+  ansible.builtin.fetch:
+    src: /etc/coredns/certs/ca.crt
+    dest: ~/ca.crt
+    flat: yes
+- name: Reload coredns
+  ansible.builtin.systemd:
+    daemon_reload: true
+    enabled: true
+    name: coredns
+    state: restarted

@@ -1,0 +1,59 @@
+name: Check on AWS instances
+
+on:
+  schedule:
+    # Runs daily at 17:00 UTC time which is either 02:30 (April -> October), or 03:30 (October -> April) Adelaide time
+    - cron: '0 17 * * *'
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  Check-AWS-Env:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: AWS CLI Login
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ secrets.ROLE_TO_ASSUME }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ap-southeast-2
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.11
+
+      - name: Install requirements
+        run: |
+          pip install -r ./src/backends/aws/requirements.txt
+          curl -fsSL https://get.pulumi.com | sh -s -- --version 3.272.0
+          echo "$HOME/.pulumi/bin" >> "$GITHUB_PATH"
+
+      - name: Login Pulumi
+        run: pulumi login ${{ secrets.PULUMI_URL }}
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+
+      - name: Check on AWS script
+        run: python3 ./src/backends/aws/CheckOnAWS.py
+        id: check
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          PYTHONPATH: ./src/..
+          FLUX_TOKEN: ${{ secrets.FLUX_TOKEN }}
+
+      - name: Discord Notification
+        uses: sarisia/actions-status-discord@v1
+        if: success()
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          title: Running AWS instances
+          description: ${{ steps.check.outputs.disc_msg }}
+          username: GitHub Actions

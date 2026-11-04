@@ -1,0 +1,7 @@
+- name: Push email servers to group
+  ansible.builtin.add_host:
+    name: "{{ host }}"
+    groups:
+      - "email_servers"
+  when:
+    - "'server' == hostvars[host]['role']"

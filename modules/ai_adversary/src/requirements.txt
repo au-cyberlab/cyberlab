@@ -1,0 +1,5 @@
+paramiko
+pydantic
+requests
+pyyaml
+httpx

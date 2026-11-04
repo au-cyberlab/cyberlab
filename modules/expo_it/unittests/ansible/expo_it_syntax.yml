@@ -1,0 +1,7 @@
+- hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    role: server
+  tasks:
+    - ansible.builtin.import_tasks: ../../playbooks/deploy.yml

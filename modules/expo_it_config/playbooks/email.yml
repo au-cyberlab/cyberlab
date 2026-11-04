@@ -1,0 +1,103 @@
+# Resolve deployment addresses at task execution time, never in inventory.
+- name: Construct the system block
+  ansible.builtin.set_fact:
+    expo_systems:
+      - id: email-system
+        display_name: Email
+        hostname: "{{ ansible_host }}"
+        team: "{{ expo_config_team_id | default('bt01') }}"
+        team_name: "{{ expo_config_team_name | default('Blue Team 01') }}"
+
+- name: Construct the services block
+  ansible.builtin.set_fact:
+    expo_services:
+      - id: email-postfix
+        display_name: Email PostFix
+        description: Email PostFix endpoints
+        system_id: email-system
+        url: "http://{{ ansible_host }}:80/"
+        scoring:
+          components:
+            - id: smtp-port
+              criticality: 2
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 25
+            - id: smtps-port
+              criticality: 3
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 465
+            - id: submission-port
+              criticality: 1
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 587
+      - id: email-dovecot
+        display_name: Email Dovecot
+        description: Email Dovecot Endpoint
+        system_id: email-system
+        url: "http://{{ ansible_host }}:80/"
+        scoring:
+          components:
+            - id: imap-port
+              criticality: 2
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 143
+            - id: imaps-port
+              criticality: 3
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 993
+            - id: pop-port
+              criticality: 2
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 110
+            - id: pops-port
+              criticality: 3
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 995
+            - id: sieve-port
+              criticality: 1
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 4190
+      - id: email-page
+        display_name: Email page
+        description: Email page and health endpoint
+        system_id: email-system
+        url: "http://{{ ansible_host }}:443/"
+        scoring:
+          components:
+            - id: https-health
+              criticality: 2
+              check:
+                type: http
+                url: "https://{{ ansible_host }}:443/"
+                verify_tls: false
+                content_regex: ".mail - mail UI</legend>"
+            - id: https-port
+              criticality: 2
+              check:
+                type: tcp
+                host: "{{ ansible_host }}"
+                port: 443
+
+- name: Assemble the Email resource manifest from deployed addresses
+  ansible.builtin.set_fact:
+    expo_config_manifest:
+      apiVersion: expo-it/v1
+      source_id: "{{ expo_config_source_id }}"
+      systems: "{{ expo_config_manifest.systems + expo_systems }}"
+      services: "{{ expo_config_manifest.services + expo_services }}"

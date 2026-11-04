@@ -1,0 +1,51 @@
+---
+- name: Setup machine to test Kafka on
+  hosts: testing_Master
+  connection: ssh
+  become: true
+  tasks:
+    - name: Install java
+      ansible.builtin.apt:
+        name: openjdk-21-jdk
+        state: present
+        update_cache: true
+    - name: Grab kafka binaries
+      ansible.builtin.get_url:
+        url: https://dlcdn.apache.org/kafka/4.0.0/kafka_2.13-4.0.0.tgz
+        dest: /tmp/kafka.tar.gz
+      register: result
+      until: result.status_code == 200
+      retries: 10
+      delay: 10
+      ignore_errors: true
+    - name: Extract binaries
+      ansible.builtin.unarchive:
+        src: /tmp/kafka.tar.gz
+        remote_src: yes
+        dest: /home/{{ os_user }}
+    - name: Remove temporary file
+      ansible.builtin.file:
+        path: /tmp/kafka.tar.gz
+        state: absent
+    - name: Make kafka directory in local
+      ansible.builtin.file:
+        path: /usr/local/kafka
+        state: directory
+    - name: Move binaries to /usr/local/kafka
+      ansible.builtin.copy:
+        src: /home/{{ os_user }}/kafka_2.13-4.0.0/
+        dest: /usr/local/kafka
+        remote_src: true
+        group: "{{ os_user }}"
+        owner: "{{ os_user }}"
+    - name: Remove extracted kafka files
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/kafka_2.13-4.0.0
+        state: absent
+    - name: Add to path
+      ansible.builtin.lineinfile:
+        create: true
+        insertafter: EOF
+        path: /home/{{ os_user }}/.bashrc
+        line: "export PATH=$PATH:/usr/local/kafka/bin"
+        mode: 0644

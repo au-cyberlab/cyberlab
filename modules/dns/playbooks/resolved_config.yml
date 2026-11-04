@@ -1,0 +1,23 @@
+- name: Remove resolv.conf
+  ansible.builtin.file:
+    state: absent
+    path: /etc/resolv.conf
+    owner: "{{ hostvars[item]['os_user'] }}"
+    group: "{{ hostvars[item]['os_user'] }}"
+  become: true
+- name: Re-make resolv.conf
+  ansible.builtin.lineinfile:
+    create: true
+    path: /etc/resolv.conf
+    line: "nameserver {{ hostvars['dns_server']['ansible_host'] }}"
+    owner: "{{ hostvars[item]['os_user'] }}"
+    group: "{{ hostvars[item]['os_user'] }}"
+  become: true
+
+- name: Add line to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "127.0.0.1 {{ hostvars[item]['ansible_hostname'] }}"
+    insertbefore: BOF
+  become: true
+  when: "'ubuntu' == os_user"

@@ -1,0 +1,95 @@
+- name: Set defaults for service and protocol
+  ansible.builtin.set_fact:
+    email_uri: "{{ hostvars[server]['main_uri'] }}"
+  when:
+    - hostvars[server]['uri'] is defined
+
+- name: Write mail server endpoint
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "{{ email_uri }} IN A {{ hostvars[server]['ansible_host'] }}"
+
+- name: Write mail server endpoint (ipv6)
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "{{ email_uri }} IN AAAA {{ hostvars[server]['ansible_facts']['all_ipv6_addresses'][0] }}"
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write reverse dns record (ipv6)
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.{{ hostvars['dns_server']['subnet'] }}.in-addr.arpa"
+    insertafter: EOF
+    line: "{{ (hostvars[server]['ansible_host'] | split('.'))[3] }} IN PTR {{ email_uri }}.mail."
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write reverse dns record (ipv6)
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.ip6.arpa"
+    insertafter: EOF
+    line: "{{ hostvars[server]['ansible_facts']['all_ipv6_addresses'][0] | ipaddr('revdns') | replace('.ip6.arpa.','') }} IN PTR {{ email_uri }}.mail."
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write autodiscover cname
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "autodiscover.{{ email_uri }} IN CNAME {{ email_uri }}"
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write autoconfig cname
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "autoconfig.{{ email_uri }} IN CNAME {{ email_uri }}"
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write imaps SRV records
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "_imaps._tcp.{{ email_uri }} 86400 IN SRV 10 5 993 {{ email_uri }}"
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Write smtps SRV records
+  ansible.builtin.lineinfile:
+    path: "/etc/coredns/zones/db.mail"
+    insertafter: EOF
+    line: "_smtps._tcp.{{ email_uri }} 86400 IN SRV 10 5 465 {{ email_uri }}"
+  when:
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item

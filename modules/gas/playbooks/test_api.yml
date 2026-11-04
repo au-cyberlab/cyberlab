@@ -1,0 +1,23 @@
+- name: Test heartbeat API
+  ansible.builtin.shell: "curl -s http://localhost:5001/api/heartbeat"
+  register: heartbeat_result
+
+- name: Print heartbeat result
+  ansible.builtin.debug:
+    var: heartbeat_result.stdout
+
+- name: Test simulate API
+  ansible.builtin.shell: "curl -s -X POST http://localhost:5001/api/simulate"
+  register: simulate_result
+
+- name: Print simulate result
+  ansible.builtin.debug:
+    var: simulate_result.stdout
+
+- name: Test gas status API
+  ansible.builtin.shell: "curl -s http://localhost:5001/api/gas_status"
+  register: gas_status_result
+
+- name: Print gas status result
+  ansible.builtin.debug:
+    var: gas_status_result.stdout

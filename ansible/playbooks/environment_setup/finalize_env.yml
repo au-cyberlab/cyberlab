@@ -1,0 +1,13 @@
+---
+- name: Finalize environment setup
+  hosts: main_jumpbox
+
+  tasks:
+    - name: create the EnvReady file to let workflow know env is ready
+      become: yes
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/EnvReady
+        state: touch
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: "0666"

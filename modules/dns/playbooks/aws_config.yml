@@ -1,0 +1,9 @@
+---
+- name: Add to hosts file
+  ansible.builtin.lineinfile:
+    path: "./hosts.txt"
+    insertafter: EOF
+    line: "{{ item.name }}"
+  loop: "{{ hostvars[host]['uri'] }}"
+  when:
+    - "host != 'main_jumpbox'"

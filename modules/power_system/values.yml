@@ -1,0 +1,40 @@
+environment_vars:
+  power_system_port: 9003
+  power_system_required_load_kw: 80.0
+  power_system_input_timeout_s: 30.0
+  power_system_input_mode: realistic
+  power_system_feeder_default_interval_s: 10.0
+  power_system_dispatch_priority:
+    - water0
+    - gas0
+    - battery0
+  power_system_run_smoke_test: false
+  core_system_run_smoke_test: true
+  core_system_smoke_retries: 24
+  core_system_smoke_delay_seconds: 5
+  power_system_default_dispatch_policy_id: default-water-gas-battery
+  power_system_default_dispatch_battery_min_soc_pct: 10.0
+  power_system_valid_modes:
+    - NORMAL
+    - BATTERY_SUPPORTED
+    - DEGRADED
+    - OUTAGE
+  power_system_valid_ack_states:
+    - NONE
+    - PENDING
+    - PARTIAL
+    - ACCEPTED
+    - APPLIED
+    - REJECTED
+
+ports:
+  dashboard:
+    port: 9003
+    service: http
+    protocol: tcp
+    machine: server
+  health:
+    port: 9003
+    service: http
+    protocol: tcp
+    machine: server

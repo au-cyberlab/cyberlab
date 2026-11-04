@@ -1,0 +1,24 @@
+environment_vars:
+  branch: env/hospital
+  install_k9s: true
+
+host_vars:
+  master:
+    foo: 1
+  worker_1:
+    foo: 2
+  worker_2:
+    foo: 3
+
+ports:
+  server:
+    port: 8080
+    service: http
+    protocol: tcp
+    machine: master
+
+  secure-web:
+    port: 8090
+    service: https
+    protocol: tcp
+    machine: master

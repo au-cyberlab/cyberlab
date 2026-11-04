@@ -1,0 +1,80 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mastodon-migration-job
+  namespace: applications
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: mastodon-migrate
+        image: docker.io/bitnamilegacy/mastodon:4.4.2
+        command:
+          - /bin/bash
+          - -c
+          - |
+            echo "Waiting for Postgres to be ready..."
+            until PGPASSWORD="password" psql -h mastodon-postgresql -U bn_mastodon -d mastodon_production -c '\q' 2>/dev/null; do
+              echo "Waiting for Postgres..."
+              sleep 2
+            done
+            echo "Postgres is ready, running migrations..."
+            cd /opt/bitnami/mastodon
+            RAILS_ENV=production bundle exec rails db:migrate
+            echo "Migration completed successfully!"
+            echo "Creating user roles directly in database..."
+
+            # Create roles using PostgreSQL directly
+            PGPASSWORD="password" psql -h mastodon-postgresql -p 5432 -U bn_mastodon -d mastodon_production << 'EOF'
+            INSERT INTO user_roles (name, color, position, permissions, highlighted, created_at, updated_at)
+            SELECT 'Moderator', '', 10, 262143, true, NOW(), NOW()
+            WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE name = 'Moderator');
+
+            INSERT INTO user_roles (name, color, position, permissions, highlighted, created_at, updated_at)
+            SELECT 'Admin', '', 100, 2147483647, true, NOW(), NOW()
+            WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE name = 'Admin');
+
+            INSERT INTO user_roles (name, color, position, permissions, highlighted, created_at, updated_at)
+            SELECT 'Owner', '', 1000, 2147483647, true, NOW(), NOW()
+            WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE name = 'Owner');
+            EOF
+
+            echo "Roles created successfully!"
+            echo "Creating admin user with tootctl..."
+
+            # Create admin user using tootctl
+            RAILS_ENV=production ./bin/tootctl accounts create \
+              cyberlabadmin \
+              --email cyberlabadmin@localhost \
+              --confirmed \
+              --role Admin || echo "Account creation failed, user may already exist"
+
+            echo "Approving admin account..."
+            RAILS_ENV=production ./bin/tootctl accounts modify cyberlabadmin --approve || echo "Admin approval failed or user doesn't exist"
+
+            echo "Admin creation process completed!"
+        env:
+        - name: DATABASE_URL
+          value: "postgresql://bn_mastodon:password@mastodon-postgresql:5432/mastodon_production"
+        - name: REDIS_URL
+          value: "redis://:password@mastodon-redis-master:6379"
+        - name: SECRET_KEY_BASE
+          value: "6fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+        - name: OTP_SECRET
+          value: "k3c9i6d7k8jfi9s0n8l2p7a6s3j0d9q1"
+        - name: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          value: "3fY9dooK1YklB4qWXDWJ0WuuHtFcixP5"
+        - name: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          value: "4hHIqySX9JHr2P6lyCjSwFLNANe38LYP"
+        - name: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          value: "CO0iCiPsDTxYaDEcPvVkWG1lbME3csJH"
+        - name: LOCAL_DOMAIN
+          value: "cyberlab.mastodon"
+        - name: WEB_DOMAIN
+          value: "cyberlab.mastodon"
+        - name: RAILS_ENV
+          value: "production"
+        - name: NODE_ENV
+          value: "production"
+        workingDir: /opt/bitnami/mastodon

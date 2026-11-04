@@ -1,0 +1,24 @@
+- name: Copy cert onto machine
+  become: true
+  ansible.builtin.copy:
+    src: ~/ca.crt
+    dest: /etc/pki/ca-trust/source/anchors/cyberlab-ca.crt
+  when: os_user == "ec2-user"
+- name: Copy cert onto machine
+  become: true
+  ansible.builtin.copy:
+    src: ~/ca.crt
+    dest: /usr/local/share/ca-certificates/cyberlab-ca.crt
+  when: os_user == "ubuntu"
+- name: Update ca trust
+  ansible.builtin.shell:
+    cmd: sudo update-ca-trust force-enable
+  when: os_user == "ec2-user"
+- name: Extract CA
+  ansible.builtin.shell:
+    cmd: sudo update-ca-trust extract
+  when: os_user == "ec2-user"
+- name: Update CA certs
+  ansible.builtin.shell:
+    cmd: sudo update-ca-certificates
+  when: os_user == "ubuntu"

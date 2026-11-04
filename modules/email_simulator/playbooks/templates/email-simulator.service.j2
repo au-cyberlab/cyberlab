@@ -1,0 +1,17 @@
+[Unit]
+Description=CyberLab Email Simulator Kafka Listener
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ os_user | default('ubuntu') }}
+Group={{ os_user | default('ubuntu') }}
+WorkingDirectory={{ repo_folder }}
+ExecStart=/usr/bin/python3 {{ repo_folder }}/src/email_simulation_mvp.py --mode kafka --config {{ repo_folder }}/src/email_simulator_config.json
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

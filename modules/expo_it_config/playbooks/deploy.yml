@@ -1,0 +1,7 @@
+- name: Create manifests
+  ansible.builtin.include_tasks:
+    file: create_manifest.yml
+  loop: "{{ ansible_play_hosts }}"
+  loop_control:
+    loop_var: proper_host
+  when: inventory_hostname == proper_host

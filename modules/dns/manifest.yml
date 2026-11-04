@@ -1,0 +1,7 @@
+version: 1.0
+kind: system
+dependencies:
+  package:
+    bind9: latest
+  patch:
+    dnssec: latest

@@ -1,0 +1,13 @@
+environment_vars:
+  # env vars go here
+
+host_vars: # any host vars
+
+group_vars: # same as environment_vars
+
+ports:
+  hello: # name of port
+    port: 3000 # port number
+    service: http # service that the port provides, default tcp
+    protocol: tcp # protocol to use, default tcp
+    machine: master # which machine this port belongs to

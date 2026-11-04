@@ -1,0 +1,53 @@
+name: "build-container"
+description: "Composite action to build a docker image."
+
+inputs:
+  registry:
+    required: true
+    description: "GitHub container registry to push to"
+
+  container-name:
+    required: true
+    description: "The name of the container to build"
+
+  context:
+    required: true
+    description: "The build context of the container"
+
+  dockerfile:
+    required: true
+    description: "The path to the Dockerfile. Defaults to {context}/Dockerfile"
+
+  ghcr-token:
+    required: true
+    description: "A GitHub personal access token with read/write repo access"
+
+  username:
+    required: true
+    description: "GitHub username"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Log in to the Container registry
+      uses: docker/login-action@v2.1.0
+      with:
+        registry: ghcr.io
+        username: ${{ inputs.username }}
+        password: ${{ inputs.ghcr-token }}
+
+    - name: Extract metadata (tags, labels) for Docker
+      id: meta
+      uses: docker/metadata-action@v4.3.0
+      with:
+        images: ${{ inputs.registry }}/${{ inputs.container-name }}
+        tags: latest
+
+    - name: Build and push Docker image
+      uses: docker/build-push-action@v6
+      with:
+        push: true
+        context: ${{ github.workspace }}/${{ inputs.context }}
+        file: ${{ github.workspace }}/${{ inputs.dockerfile }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}

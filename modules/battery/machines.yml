@@ -1,0 +1,9 @@
+server:
+  name: server # name of instance type
+  count: 1 # optional, default 1
+  size: 20
+  role: server # default - name of machine
+  os:
+    image: ubuntu-22.04
+  type:
+    aws: t3.small

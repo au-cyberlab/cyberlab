@@ -1,0 +1,34 @@
+- name: Validate EXPO-IT deployment settings
+  ansible.builtin.include_tasks:
+    file: validate.yml
+  when: "'server' == role"
+
+- name: Install EXPO-IT
+  ansible.builtin.include_tasks:
+    file: install.yml
+  when: "'server' == role"
+
+- name: Push self to main_jumpbox
+  ansible.builtin.lineinfile:
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/expo_address"
+    create: true
+    line: "{{ ansible_host }}"
+  delegate_to: main_jumpbox
+  when: "'server' == role"
+
+- name: Push port to main_jumpbox
+  ansible.builtin.lineinfile:
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/expo_port"
+    create: true
+    line: "{{ expo_http_port | default(8080) }}"
+  delegate_to: main_jumpbox
+  when: "'server' == role"
+
+- name: Push api key to main_jumpbox
+  ansible.builtin.lineinfile:
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/expo_api_key"
+    create: true
+    line: "{{ expo_api_key }}"
+  no_log: true
+  delegate_to: main_jumpbox
+  when: "'server' == role"

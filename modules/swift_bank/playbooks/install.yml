@@ -1,0 +1,31 @@
+- name: Wait for kubectl to be ready
+  ansible.builtin.shell: until /usr/local/bin/kubectl; do :; done;
+- name: Make kubernetes namespace
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl create namespace bank-applications
+  ignore_errors: true
+- name: Ensure existing duplicate deployments are destroyed
+  ansible.builtin.shell: /usr/local/bin/kubectl delete -f {{ repo_folder }}/src/manifests
+  ignore_errors: true
+- name: Decrypt SOPS key
+  ansible.builtin.shell: /usr/local/bin/kubectl get secrets sops-age -n=flux-system -o yaml | yq e '.data."age.agekey"' | base64 --decode > key.txt
+  become: false
+- name: Decrypt file
+  ansible.builtin.shell: "/usr/local/bin/sops -d --ignore-mac --age $SOPS_AGE_KEY_FILE {{ repo_folder }}/src/manifests/image-pull-secret.yaml | /usr/local/bin/kubectl apply -f -"
+  become: false
+  environment:
+    SOPS_AGE_KEY_FILE: ./key.txt
+- name: Remove sops key
+  ansible.builtin.shell: rm key.txt
+- name: Deploy mysql storage
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f mysql_pv.yaml
+    chdir: "{{ repo_folder }}/src/manifests"
+- name: Deploy mysql server
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f mysql.yaml
+    chdir: "{{ repo_folder }}/src/manifests"
+- name: Apply manifest
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f swift_bank.yaml
+    chdir: "{{ repo_folder }}/src/manifests"

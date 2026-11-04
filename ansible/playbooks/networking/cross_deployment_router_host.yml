@@ -1,0 +1,19 @@
+---
+# Adds the cross-deployment router to this playbook run. It is shared by every
+# member, so it is kept out of the static inventory (modules looping over
+# groups['all'] would otherwise configure it); its settings live on the Ansible
+# machine as cross_deployment_router, from ParseConfig and GetVPCData.
+- name: Add the cross-deployment router for this run
+  ansible.builtin.add_host:
+    name: cross_deployment_router
+    groups: "{{ router_groups }}"
+    ansible_host: "{{ cross_deployment_router.ansible_host }}"
+    os_user: "{{ cross_deployment_router.os_user }}"
+    ansible_user: "{{ cross_deployment_router.ansible_user | default(omit) }}"
+    ansible_ssh_private_key_file: "{{ cross_deployment_router.ansible_ssh_private_key_file | default(omit) }}"
+    ansible_ssh_common_args: "{{ cross_deployment_router.ansible_ssh_common_args | default(omit) }}"
+    connection_group: "{{ cross_deployment_router.connection_group }}"
+    tunnel_pool: "{{ cross_deployment_router.tunnel_pool }}"
+    tunnel_transport: "{{ cross_deployment_router.tunnel_transport }}"
+    connection_probes: "{{ cross_deployment_router.connection_probes | default(omit) }}"
+    dns_name: "{{ cross_deployment_router.dns_name | default(omit) }}"

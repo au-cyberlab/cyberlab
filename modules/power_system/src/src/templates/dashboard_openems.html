@@ -1,0 +1,1843 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Power System OpenEMS View</title>
+    <style>
+      :root {
+        --blue: #0b74b9;
+        --blue-dark: #07598f;
+        --blue-soft: #e8f4fb;
+        --green: #25a55f;
+        --amber: #e5a100;
+        --red: #d84c5b;
+        --ink: #263238;
+        --muted: #6f7c86;
+        --line: #dce4ea;
+        --panel: #ffffff;
+        --canvas: #f3f6f8;
+        --shadow: 0 1px 2px rgba(25, 44, 64, 0.12), 0 8px 24px rgba(25, 44, 64, 0.08);
+      }
+
+      * { box-sizing: border-box; }
+      html { background: var(--canvas); color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
+      body { margin: 0; min-height: 100vh; background: var(--canvas); }
+      button, a { font: inherit; }
+      button { border: 0; cursor: pointer; }
+      .app-shell { min-height: 100vh; display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: 56px 1fr; }
+      .topbar {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-width: 0;
+        padding: 0 18px;
+        background: var(--blue);
+        color: #fff;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+      .brand-mark {
+        width: 32px; height: 32px; border-radius: 6px; background: #fff; color: var(--blue);
+        display: grid; place-items: center; font-weight: 700; letter-spacing: 0;
+      }
+      .brand-title { display: flex; flex-direction: column; min-width: 0; }
+      .brand-title strong { font-size: 16px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-title span { font-size: 12px; opacity: 0.86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .top-actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .top-link, .top-button {
+        color: #fff;
+        background: rgba(255,255,255,0.14);
+        border: 1px solid rgba(255,255,255,0.24);
+        border-radius: 4px;
+        text-decoration: none;
+        padding: 8px 10px;
+        white-space: nowrap;
+      }
+      .top-button { min-width: 42px; }
+      .sidebar {
+        background: #fff;
+        border-right: 1px solid var(--line);
+        padding: 14px 10px;
+        min-height: calc(100vh - 56px);
+      }
+      .edge-card {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 12px;
+        margin-bottom: 14px;
+        background: #f9fbfc;
+      }
+      .edge-card strong { display: block; font-size: 14px; margin-bottom: 4px; }
+      .edge-card span { display: block; font-size: 12px; color: var(--muted); }
+      .nav-list { display: grid; gap: 4px; }
+      .nav-item {
+        display: flex; align-items: center; gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: #394a54;
+        text-decoration: none;
+        font-size: 14px;
+        text-align: left;
+      }
+      .nav-item.is-active { background: var(--blue-soft); color: var(--blue-dark); font-weight: 700; }
+      .nav-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.75; }
+      .content { min-width: 0; padding: 20px; }
+      .page-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 16px;
+      }
+      .breadcrumbs { color: var(--muted); font-size: 13px; margin-bottom: 5px; }
+      h1, h2, h3, p { margin: 0; }
+      h1 { font-size: 26px; line-height: 1.15; font-weight: 500; }
+      h2 { font-size: 18px; font-weight: 500; }
+      h3 { font-size: 15px; font-weight: 600; }
+      .head-meta { text-align: right; color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .grid { display: grid; gap: 14px; }
+      .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .main-grid { grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.9fr); align-items: start; }
+      .widget-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        box-shadow: var(--shadow);
+        min-width: 0;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .card-body { padding: 16px; }
+      .metric-card { padding: 15px 16px; }
+      .metric-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0; margin-bottom: 9px; }
+      .metric-value { font-size: 24px; line-height: 1.1; font-weight: 600; }
+      .metric-unit { color: var(--muted); font-size: 14px; font-weight: 400; margin-left: 4px; }
+      .status-chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 26px;
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #fff;
+        background: var(--muted);
+      }
+      .status-chip.is-ok { background: var(--green); }
+      .status-chip.is-warn { background: var(--amber); color: #352600; }
+      .status-chip.is-bad { background: var(--red); }
+      .status-chip.is-muted { background: #dce4ea; color: #3e4b55; }
+      .status-chip.is-recharging { background: #0f84a6; }
+      .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+      .button {
+        border-radius: 4px;
+        min-height: 36px;
+        padding: 8px 12px;
+        color: #fff;
+        background: var(--blue);
+      }
+      .button.small {
+        min-height: 30px;
+        padding: 5px 9px;
+        font-size: 12px;
+      }
+      .button[disabled] {
+        cursor: not-allowed;
+        opacity: 0.58;
+      }
+      .button.secondary { color: var(--blue-dark); background: var(--blue-soft); border: 1px solid #bcd9eb; }
+      .button.danger { background: var(--red); }
+      .energy-map {
+        display: grid;
+        grid-template-columns: 170px minmax(120px, 1fr) 170px;
+        gap: 14px;
+        align-items: center;
+        min-height: 260px;
+      }
+      .node-stack { display: grid; gap: 12px; }
+      .node {
+        border: 1px solid var(--line);
+        border-left: 5px solid var(--blue);
+        border-radius: 6px;
+        background: #fff;
+        padding: 12px;
+      }
+      .node.is-warn { border-left-color: var(--amber); }
+      .node.is-bad { border-left-color: var(--red); }
+      .node-title { color: var(--muted); font-size: 12px; text-transform: uppercase; margin-bottom: 6px; }
+      .node-value { font-size: 21px; font-weight: 600; }
+      .bus {
+        min-height: 228px;
+        border-radius: 6px;
+        background: linear-gradient(180deg, #e8f4fb, #fff);
+        border: 1px solid #c9dde9;
+        display: grid;
+        place-items: center;
+        position: relative;
+        overflow: hidden;
+      }
+      .bus::before, .bus::after {
+        content: "";
+        position: absolute;
+        left: 12%;
+        right: 12%;
+        height: 5px;
+        background: var(--blue);
+        border-radius: 8px;
+        opacity: 0.25;
+      }
+      .bus::before { top: 38%; }
+      .bus::after { bottom: 38%; }
+      .bus-core {
+        width: 128px;
+        height: 128px;
+        border-radius: 50%;
+        background: #fff;
+        border: 8px solid var(--blue);
+        box-shadow: 0 12px 28px rgba(11,116,185,0.16);
+        display: grid;
+        place-items: center;
+        text-align: center;
+        z-index: 1;
+      }
+      .bus-core strong { display: block; font-size: 24px; }
+      .bus-core span { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
+      .progress { height: 8px; border-radius: 999px; background: #e6edf2; overflow: hidden; margin-top: 10px; }
+      .progress span { display: block; height: 100%; width: 0%; background: var(--blue); transition: width 0.2s ease; }
+      .kv-list { display: grid; gap: 10px; }
+      .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 1px solid #edf2f5; }
+      .kv:last-child { border-bottom: 0; padding-bottom: 0; }
+      .kv span { color: var(--muted); font-size: 13px; }
+      .kv strong { font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+      .history-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+        background: #fbfdfe;
+      }
+      .history-window-row, .legend-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .history-window-button {
+        min-height: 32px;
+        padding: 6px 10px;
+        border: 1px solid #c7d7e1;
+        border-radius: 4px;
+        background: #fff;
+        color: #44525c;
+      }
+      .history-window-button.is-active {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #fff;
+        font-weight: 700;
+      }
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .legend-swatch {
+        width: 20px;
+        height: 3px;
+        border-radius: 999px;
+        background: var(--blue);
+      }
+      .legend-swatch.is-total { background: var(--blue); }
+      .legend-swatch.is-water { background: var(--green); }
+      .legend-swatch.is-gas { background: #7b5fc7; }
+      .legend-swatch.is-battery { background: var(--amber); }
+      .history-meta {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .history-meta-item {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fbfdfe;
+        padding: 10px;
+        min-width: 0;
+      }
+      .history-meta-item span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        margin-bottom: 4px;
+      }
+      .history-meta-item strong {
+        display: block;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .trend-svg { display: block; width: 100%; height: 180px; background: #fbfdfe; border: 1px solid var(--line); border-radius: 6px; }
+      .trend-grid-line { stroke: #dce4ea; stroke-width: 1; }
+      .trend-tick-line { stroke: #e8eef2; stroke-width: 1; }
+      .trend-path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+      .trend-axis-label { fill: #6f7c86; font-size: 11px; }
+      .alert-list, .event-list, .log-list { display: grid; gap: 10px; max-height: 360px; overflow: auto; }
+      .alert-item, .log-entry {
+        border: 1px solid var(--line);
+        border-left: 5px solid var(--blue);
+        border-radius: 6px;
+        background: #fff;
+        padding: 12px;
+      }
+      .alert-item.is-error, .log-entry.is-error { border-left-color: var(--red); }
+      .alert-item.is-warn, .log-entry.is-warn { border-left-color: var(--amber); }
+      .item-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+      .item-main { min-width: 0; }
+      .item-title { font-weight: 700; }
+      .item-meta { color: var(--muted); font-size: 12px; }
+      .item-copy { color: #43525a; font-size: 13px; line-height: 1.45; }
+      .event-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+        background: #fbfdfe;
+      }
+      .event-controls-spacer { flex: 1 1 auto; }
+      .operator-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+      .filter-input,
+      .filter-select,
+      .operator-input {
+        width: 148px;
+        min-height: 32px;
+        border: 1px solid #c7d7e1;
+        border-radius: 4px;
+        padding: 6px 9px;
+        color: var(--ink);
+        background: #fff;
+      }
+      .filter-input { width: 190px; }
+      .filter-select { width: 132px; }
+      .message-toggle {
+        flex: 0 0 auto;
+        min-height: 30px;
+        padding: 6px 10px;
+        border: 1px solid #c7d7e1;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--blue-dark);
+        font-weight: 700;
+      }
+      .message-toggle:hover { border-color: var(--blue); }
+      .item-actions {
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .ack-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+        margin-top: 8px;
+      }
+      .message-details {
+        display: none;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      .alert-item.is-open .message-details,
+      .log-entry.is-open .message-details { display: block; }
+      .message-body {
+        color: #26343d;
+        font-size: 13px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .json-message-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .json-message-pane {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fbfdfe;
+        padding: 10px;
+        min-width: 0;
+      }
+      .json-message-pane span {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 800;
+        margin-bottom: 6px;
+        text-transform: uppercase;
+      }
+      .json-message-pane pre {
+        margin: 0;
+        max-height: 260px;
+        overflow: auto;
+        color: var(--ink);
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .lifecycle-list {
+        display: grid;
+        gap: 8px;
+        margin-top: 12px;
+        max-height: 220px;
+        overflow: auto;
+      }
+      .lifecycle-entry {
+        display: grid;
+        grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.4fr) minmax(100px, 0.8fr);
+        gap: 10px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fbfdfe;
+        padding: 9px 10px;
+        font-size: 13px;
+      }
+      .lifecycle-entry strong { overflow-wrap: anywhere; }
+      .empty { color: var(--muted); padding: 14px; border: 1px dashed var(--line); border-radius: 6px; background: #fbfdfe; }
+      .profile-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+      .profile-button { width: 100%; text-align: left; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-height: 78px; }
+      .profile-button.is-active { border-color: var(--blue); background: var(--blue-soft); box-shadow: inset 0 0 0 1px var(--blue); }
+      .profile-button strong { display: block; margin-bottom: 6px; }
+      .profile-button span { color: var(--muted); font-size: 12px; line-height: 1.35; display: block; }
+      .message { color: var(--muted); font-size: 13px; margin-top: 10px; min-height: 18px; }
+      .view-panel { display: none; }
+      .view-panel.is-active { display: block; }
+      .view-panel.is-active.grid { display: grid; }
+      .alert-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 14px;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-left: 5px solid var(--green);
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: var(--shadow);
+      }
+      .alert-banner.is-warn { border-left-color: var(--amber); }
+      .alert-banner.is-bad { border-left-color: var(--red); }
+      .alert-banner-main {
+        min-width: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .alert-banner-title {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .alert-banner-summary {
+        color: var(--muted);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+
+      @media (max-width: 1080px) {
+        .summary-grid, .widget-grid, .main-grid { grid-template-columns: 1fr 1fr; }
+        .main-grid > .card:first-child { grid-column: 1 / -1; }
+        .energy-map { grid-template-columns: 1fr; }
+      }
+
+      @media (max-width: 760px) {
+        .app-shell { display: block; }
+        .topbar { position: static; }
+        .sidebar { min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+        .nav-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .content { padding: 14px; }
+        .page-head, .topbar { align-items: flex-start; flex-direction: column; }
+        .head-meta { text-align: left; }
+        .summary-grid, .widget-grid, .main-grid { grid-template-columns: 1fr; }
+        .history-meta { grid-template-columns: 1fr; }
+        .json-message-grid { grid-template-columns: 1fr; }
+        .operator-row { margin-left: 0; width: 100%; }
+        .filter-input,
+        .filter-select,
+        .operator-input { flex: 1 1 auto; width: auto; }
+        .lifecycle-entry { grid-template-columns: 1fr; }
+        .alert-banner { align-items: flex-start; flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">OE</div>
+          <div class="brand-title">
+            <strong>OpenEMS UI</strong>
+            <span>CyberLab Power System</span>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="top-refresh" class="top-button" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <aside class="sidebar">
+        <div class="edge-card">
+          <strong>Power Edge #0</strong>
+          <span id="edge-status">Disconnected</span>
+        </div>
+        <nav class="nav-list" aria-label="OpenEMS sections">
+          <button class="nav-item is-active" type="button" data-view-target="live"><span class="nav-dot"></span>Live</button>
+          <button class="nav-item" type="button" data-view-target="history"><span class="nav-dot"></span>History</button>
+          <button class="nav-item" type="button" data-view-target="events"><span class="nav-dot"></span>Events</button>
+          <button class="nav-item" type="button" data-view-target="feeder"><span class="nav-dot"></span>Input Mode</button>
+          <button class="nav-item" type="button" data-view-target="diagnostics"><span class="nav-dot"></span>Channels</button>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <div class="page-head">
+          <div>
+            <div id="view-breadcrumbs" class="breadcrumbs">OpenEMS Edge / Power Edge #0 / Live</div>
+            <h1 id="view-title">Live View</h1>
+          </div>
+          <div class="head-meta">
+            <div>Cycle: {{ cycle_interval_s }}s · Auto tick: {{ "enabled" if auto_tick_enabled else "disabled" }}</div>
+            <div>Required load: {{ required_load_kw }} kW</div>
+          </div>
+        </div>
+        <div id="message" class="message"></div>
+
+        <div id="live" class="view-panel is-active" data-view-panel="live">
+        <section id="alert-banner" class="alert-banner">
+          <div class="alert-banner-main">
+            <div id="alert-banner-title" class="alert-banner-title">No active alerts</div>
+            <div id="alert-banner-summary" class="alert-banner-summary">0 unacknowledged · system normal</div>
+          </div>
+          <button class="button small secondary" type="button" data-view-jump="events">View events</button>
+        </section>
+
+        <section class="grid summary-grid">
+          <article class="card metric-card">
+            <div class="metric-label">Mode</div>
+            <div class="metric-value"><span id="mode-chip" class="status-chip is-bad">OUTAGE</span></div>
+          </article>
+          <article class="card metric-card">
+            <div class="metric-label">Primary Power</div>
+            <div class="metric-value"><span id="primary-kw">0</span><span class="metric-unit">kW</span></div>
+          </article>
+          <article class="card metric-card">
+            <div class="metric-label">Total Available</div>
+            <div class="metric-value"><span id="total-kw">0</span><span class="metric-unit">kW</span></div>
+          </article>
+          <article class="card metric-card">
+            <div class="metric-label">Alerts</div>
+            <div class="metric-value"><span id="alert-count">0</span><span class="metric-unit">active</span></div>
+          </article>
+        </section>
+
+        <section class="grid main-grid" style="margin-top: 14px;">
+          <article class="card">
+            <div class="card-head">
+              <h2>Energy Flow</h2>
+              <div class="button-row">
+                <button id="tick-button" class="button secondary" type="button">Tick</button>
+                <button id="refresh-button" class="button secondary" type="button">Refresh</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="energy-map">
+                <div class="node-stack">
+                  <div id="water-node" class="node is-bad">
+                    <div class="node-title">Water</div>
+                    <div class="node-value"><span id="water-kw">0</span> kW</div>
+                  </div>
+                  <div id="gas-node" class="node is-bad">
+                    <div class="node-title">Gas</div>
+                    <div class="node-value"><span id="gas-kw">0</span> kW</div>
+                  </div>
+                </div>
+                <div class="bus">
+                  <div class="bus-core">
+                    <div>
+                      <strong id="coverage-pct">0%</strong>
+                      <span>Load coverage</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="node-stack">
+                  <div id="battery-node" class="node is-bad">
+                    <div class="node-title">Battery</div>
+                    <div class="node-value"><span id="battery-kw">0</span> kW</div>
+                  </div>
+                  <div class="node">
+                    <div class="node-title">Load</div>
+                    <div class="node-value">{{ required_load_kw }} kW</div>
+                  </div>
+                </div>
+              </div>
+              <div class="progress"><span id="coverage-bar"></span></div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Controller</h2>
+              <span id="controller-chip" class="status-chip is-bad">OUTAGE</span>
+            </div>
+            <div class="card-body">
+              <div class="kv-list">
+                <div class="kv"><span>Reason</span><strong id="reason">UNINITIALISED</strong></div>
+                <div class="kv"><span>Dispatch policy</span><strong id="dispatch-policy">default</strong></div>
+                <div class="kv"><span>Battery requested</span><strong id="battery-requested">False</strong></div>
+                <div class="kv"><span>Battery granted</span><strong id="battery-granted">False</strong></div>
+                <div class="kv"><span>Last transition</span><strong id="transition-ts">-</strong></div>
+                <div class="kv"><span>Input mode</span><strong id="feeder-status">realistic</strong></div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="grid widget-grid" style="margin-top: 14px;">
+          <article class="card">
+            <div class="card-head"><h2>Water</h2><span id="water-status" class="status-chip is-bad">OFFLINE</span></div>
+            <div class="card-body kv-list">
+              <div class="kv"><span>Available power</span><strong id="water-available">0 kW</strong></div>
+              <div class="kv"><span>Telemetry quality</span><strong id="water-quality">OFFLINE</strong></div>
+              <div class="kv"><span>Source age</span><strong id="water-age">0 ms</strong></div>
+              <div class="kv"><span>Faulted</span><strong id="water-faulted">False</strong></div>
+              <div class="kv"><span>Last update</span><strong id="water-updated">-</strong></div>
+            </div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>Gas</h2><span id="gas-status" class="status-chip is-bad">OFFLINE</span></div>
+            <div class="card-body kv-list">
+              <div class="kv"><span>Available power</span><strong id="gas-available">0 kW</strong></div>
+              <div class="kv"><span>Telemetry quality</span><strong id="gas-quality">OFFLINE</strong></div>
+              <div class="kv"><span>Source age</span><strong id="gas-age">0 ms</strong></div>
+              <div class="kv"><span>Faulted</span><strong id="gas-faulted">False</strong></div>
+              <div class="kv"><span>Last update</span><strong id="gas-updated">-</strong></div>
+            </div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>Battery</h2><span id="battery-status" class="status-chip is-bad">OFFLINE</span></div>
+            <div class="card-body kv-list">
+              <div class="kv"><span>State of charge</span><strong id="battery-soc">0%</strong></div>
+              <div class="kv"><span>Telemetry quality</span><strong id="battery-quality">OFFLINE</strong></div>
+              <div class="kv"><span>Source age</span><strong id="battery-age">0 ms</strong></div>
+              <div class="kv"><span>Discharge</span><strong id="battery-discharge">0 kW</strong></div>
+              <div class="kv"><span>Support available</span><strong id="battery-support">False</strong></div>
+            </div>
+          </article>
+        </section>
+
+        </div>
+
+        <section id="history" class="card view-panel" data-view-panel="history">
+          <div class="card-head"><h2>History</h2><span id="history-count" class="item-meta">0 samples</span></div>
+          <div class="history-controls">
+            <div class="history-window-row" aria-label="History time window">
+              <button class="history-window-button" type="button" data-history-window="300000">Last 5 min</button>
+              <button class="history-window-button is-active" type="button" data-history-window="3600000">Last hour</button>
+              <button class="history-window-button" type="button" data-history-window="21600000">Last 6 hours</button>
+              <button class="history-window-button" type="button" data-history-window="86400000">Last day</button>
+              <button class="history-window-button" type="button" data-history-window="all">All</button>
+            </div>
+            <div class="legend-row" aria-label="History legend">
+              <span class="legend-item"><span class="legend-swatch is-total"></span>Power Bus total</span>
+              <span class="legend-item"><span class="legend-swatch is-water"></span>Water</span>
+              <span class="legend-item"><span class="legend-swatch is-gas"></span>Gas</span>
+              <span class="legend-item"><span class="legend-swatch is-battery"></span>Battery</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <svg class="trend-svg" viewBox="0 0 720 160" aria-label="Timedata chart">
+              <line x1="20" y1="40" x2="700" y2="40" class="trend-grid-line"></line>
+              <line x1="20" y1="80" x2="700" y2="80" class="trend-grid-line"></line>
+              <line x1="20" y1="120" x2="700" y2="120" class="trend-grid-line"></line>
+              <path id="total-path" class="trend-path" stroke="#0b74b9"></path>
+              <path id="water-path" class="trend-path" stroke="#25a55f"></path>
+              <path id="gas-path" class="trend-path" stroke="#7b5fc7"></path>
+              <path id="battery-path" class="trend-path" stroke="#e5a100"></path>
+              <g id="time-ticks"></g>
+            </svg>
+            <div class="history-meta">
+              <div class="history-meta-item"><span>Visible range</span><strong id="history-range">-</strong></div>
+              <div class="history-meta-item"><span>Latest sample</span><strong id="history-latest">-</strong></div>
+              <div class="history-meta-item"><span>Selected window</span><strong id="history-window-label">Last hour</strong></div>
+              <div class="history-meta-item"><span>Data source</span><strong id="history-source">Live buffer</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="events" class="card view-panel" data-view-panel="events">
+          <div class="card-head"><h2>Events</h2><span id="event-count" class="item-meta">0 events</span></div>
+          <div class="event-controls" aria-label="Event filters">
+            <button class="history-window-button is-active" type="button" data-event-filter="all">All</button>
+            <button class="history-window-button" type="button" data-event-filter="alert">Alerts</button>
+            <button class="history-window-button" type="button" data-event-filter="unacknowledged">Unacknowledged</button>
+            <button class="history-window-button" type="button" data-event-filter="runtime">Runtime</button>
+            <select id="event-level-filter" class="filter-select" aria-label="Event level filter">
+              <option value="all">All levels</option>
+              <option value="ERROR">ERROR</option>
+              <option value="WARN">WARN</option>
+              <option value="INFO">INFO</option>
+            </select>
+            <select id="event-source-filter" class="filter-select" aria-label="Event source filter">
+              <option value="all">All sources</option>
+            </select>
+            <input id="event-search" class="filter-input" type="search" placeholder="Search events" autocomplete="off">
+            <span class="event-controls-spacer"></span>
+            <label class="operator-row">
+              <span class="item-meta">Operator</span>
+              <input id="ack-operator" class="operator-input" type="text" value="dashboard" autocomplete="off">
+            </label>
+          </div>
+          <div class="card-body">
+            <div id="events-list" class="event-list"></div>
+            <div class="history-meta" style="margin-top: 14px;">
+              <div class="history-meta-item"><span>Alert lifecycle</span><strong id="alert-lifecycle-count">0 records</strong></div>
+              <div class="history-meta-item"><span>Latest transition</span><strong id="alert-lifecycle-latest">-</strong></div>
+              <div class="history-meta-item"><span>Acknowledged active</span><strong id="alert-ack-count">0</strong></div>
+              <div class="history-meta-item"><span>Open active</span><strong id="alert-open-count">0</strong></div>
+            </div>
+            <div id="alert-lifecycle-list" class="lifecycle-list"></div>
+          </div>
+        </section>
+
+        <section id="feeder" class="card view-panel" data-view-panel="feeder">
+          <div class="card-head"><h2>Input Mode</h2><button id="feeder-stop" class="button secondary" type="button">Realistic</button></div>
+          <div class="card-body">
+            <div class="grid profile-grid">
+              <button class="profile-button" data-input-mode="realistic" type="button">
+                <strong>Realistic</strong>
+                <span>Read the current Water, Gas, and Battery input endpoints.</span>
+              </button>
+              {% for profile_id, details in feeder_profile_details.items() %}
+                <button class="profile-button" data-input-mode="{{ profile_id }}" type="button">
+                  <strong>{{ details["label"] }}</strong>
+                  <span>{{ details["description"] }}</span>
+                </button>
+              {% endfor %}
+            </div>
+            <div class="message">Default interval: {{ feeder_default_interval_s }}s</div>
+          </div>
+        </section>
+
+        <section id="diagnostics" class="card view-panel" data-view-panel="diagnostics">
+          <div class="card-head"><h2>Channels</h2><span class="item-meta">power0 / water0 / gas0 / battery0</span></div>
+          <div class="card-body"><div id="channel-list" class="kv-list"></div></div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const componentIds = ["power0", "water0", "gas0", "battery0"];
+      const liveChannelAddresses = [
+        "power0/Mode",
+        "power0/PrimaryAvailablePowerKw",
+        "power0/TotalAvailablePowerKw",
+        "power0/BatterySupportRequested",
+        "power0/BatterySupportGranted",
+        "power0/Reason",
+        "power0/LastTransitionTs",
+        "power0/DispatchPolicyId",
+        "power0/WaterTelemetryQuality",
+        "power0/GasTelemetryQuality",
+        "power0/BatteryTelemetryQuality",
+        "power0/WaterSourceAgeMs",
+        "power0/GasSourceAgeMs",
+        "power0/BatterySourceAgeMs",
+        "water0/Status",
+        "water0/AvailablePowerKw",
+        "water0/Faulted",
+        "water0/LastUpdateTs",
+        "gas0/Status",
+        "gas0/AvailablePowerKw",
+        "gas0/Faulted",
+        "gas0/LastUpdateTs",
+        "battery0/Status",
+        "battery0/OperatingState",
+        "battery0/StateOfChargePct",
+        "battery0/AvailableDischargeKw",
+        "battery0/AvailableChargeKw",
+        "battery0/SupportAvailable",
+        "battery0/ChargeProtectionActive",
+        "battery0/ChargeProtectionMinPct",
+        "battery0/ChargeRecoveryPct",
+        "battery0/Reason",
+      ];
+      const requiredLoadKw = Number({{ required_load_kw | tojson }});
+      const defaultFeederIntervalS = Number({{ feeder_default_interval_s | tojson }});
+      let latestComponentData = {};
+      let latestFeederState = { mode: "realistic", feeder: { running: false } };
+      let liveChannelStream = null;
+      let liveChannelStreamConnecting = false;
+      let liveChannelStreamConnected = false;
+      let activeHistoryWindowMs = 60 * 60 * 1000;
+      let latestTimedataEntries = [];
+      let latestTimedataRetainedCount = 0;
+      let activeEventFilter = "all";
+      let latestAlertEntries = [];
+      let latestSystemLogEntries = [];
+      let latestExchangeEntries = [];
+      let latestAlertLifecycleEntries = [];
+      let latestHistorySource = "Live buffer";
+      let activeEventLevel = "all";
+      let activeEventSource = "all";
+      let activeEventSearch = "";
+      const expandedMessageCards = new Set();
+      const viewMeta = {
+        live: { title: "Live View", crumb: "Live" },
+        history: { title: "History", crumb: "History" },
+        events: { title: "Events", crumb: "Events" },
+        feeder: { title: "Input Mode", crumb: "Input Mode" },
+        diagnostics: { title: "Channels", crumb: "Channels" },
+      };
+      const viewAliases = {
+        alerts: "events",
+        "system-log": "events",
+      };
+
+      function setActiveView(viewName, shouldUpdateUrl = true) {
+        const normalizedView = viewAliases[viewName] ?? viewName;
+        const nextView = viewMeta[normalizedView] ? normalizedView : "live";
+        document.querySelectorAll("[data-view-target]").forEach((button) => {
+          button.classList.toggle("is-active", button.dataset.viewTarget === nextView);
+        });
+        document.querySelectorAll("[data-view-panel]").forEach((panel) => {
+          panel.classList.toggle("is-active", panel.dataset.viewPanel === nextView);
+        });
+        document.getElementById("view-title").textContent = viewMeta[nextView].title;
+        document.getElementById("view-breadcrumbs").textContent = `OpenEMS Edge / Power Edge #0 / ${viewMeta[nextView].crumb}`;
+        if (shouldUpdateUrl) {
+          history.replaceState(null, "", `#${nextView}`);
+        }
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;",
+        }[char]));
+      }
+
+      function prettyJson(value) {
+        return JSON.stringify(value ?? null, null, 2);
+      }
+
+      function jsonMessageGrid(panes) {
+        return `
+          <div class="json-message-grid">
+            ${panes.map(([label, value]) => `
+              <div class="json-message-pane">
+                <span>${escapeHtml(label)}</span>
+                <pre>${escapeHtml(prettyJson(value))}</pre>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      function messageCardKey(kind, entry, index) {
+        return `${kind}:${entry?.id ?? entry?.time ?? entry?.timestamp ?? index}`;
+      }
+
+      function relatedExchangeEvent(logEntry, exchangeEntries) {
+        const message = String(logEntry?.message ?? "");
+        const source = String(logEntry?.source ?? "");
+        const entries = exchangeEntries ?? [];
+
+        return entries.find((entry) => {
+          const summary = String(entry.summary ?? "");
+          return summary && (message === summary || message.startsWith(summary) || summary.startsWith(message));
+        }) ?? entries.find((entry) => {
+          if (source === "power.operator") return entry.origin === "operator";
+          if (source === "power.input") return entry.origin === "subsystem" && entry.action === "rest.input";
+          if (source === "power.feeder") return entry.action?.startsWith("feeder.");
+          if (source === "power.jsonrpc") return entry.action?.startsWith("jsonrpc.");
+          return false;
+        }) ?? null;
+      }
+
+      function eventTimestampMs(event) {
+        const parsed = new Date(event.timestamp || event.time || event.lastSeenTs || event.firstSeenTs);
+        if (Number.isNaN(parsed.getTime())) return 0;
+        return parsed.getTime();
+      }
+
+      function formatNumber(value) {
+        return Number(value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+      }
+
+      function formatTime(value) {
+        if (!value) return "-";
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return String(value);
+        return parsed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      function formatAxisTime(value, includeDate = false) {
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return "-";
+        const pad = (part) => String(part).padStart(2, "0");
+        const time = `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+        if (!includeDate) return time;
+        return `${parsed.getMonth() + 1}/${parsed.getDate()} ${time}`;
+      }
+
+      function formatDateTime(value) {
+        if (!value) return "-";
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return String(value);
+        return parsed.toLocaleString([], {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+      }
+
+      function boolText(value) {
+        return value ? "True" : "False";
+      }
+
+      function formatAgeMs(value) {
+        const ageMs = Number(value ?? 0);
+        if (ageMs < 1000) return `${Math.max(Math.round(ageMs), 0)} ms`;
+        return `${formatNumber(ageMs / 1000)} s`;
+      }
+
+      function modeTone(mode) {
+        if (mode === "NORMAL") return "is-ok";
+        if (mode === "DEGRADED" || mode === "BATTERY_SUPPORTED") return "is-warn";
+        return "is-bad";
+      }
+
+      function statusTone(status) {
+        if (status === "ONLINE") return "is-ok";
+        if (status === "RECHARGING") return "is-recharging";
+        if (status === "DEGRADED" || status === "DISCHARGING" || status === "PROTECTED" || status === "AWAITING CHARGE") return "is-warn";
+        return "is-bad";
+      }
+
+      function ackTone(ackState) {
+        if (ackState === "ACKNOWLEDGED") return "is-ok";
+        return "is-muted";
+      }
+
+      function severityRank(level) {
+        if (level === "ERROR") return 3;
+        if (level === "WARN") return 2;
+        if (level === "INFO") return 1;
+        return 0;
+      }
+
+      function setChip(id, label, tone) {
+        const element = document.getElementById(id);
+        element.textContent = label;
+        element.className = `status-chip ${tone}`;
+      }
+
+      function setNodeTone(id, status) {
+        const element = document.getElementById(id);
+        const warnStatuses = new Set(["DEGRADED", "DISCHARGING", "RECHARGING", "PROTECTED", "AWAITING CHARGE"]);
+        element.classList.toggle("is-warn", warnStatuses.has(status));
+        element.classList.toggle("is-bad", status !== "ONLINE" && !warnStatuses.has(status));
+      }
+
+      function batteryDisplayStatus(battery, power) {
+        const status = String(battery.Status || "OFFLINE").toUpperCase();
+        const operatingState = String(battery.OperatingState || "").toUpperCase();
+        const supportAvailable = battery.SupportAvailable === true;
+        const availableDischargeKw = Number(battery.AvailableDischargeKw ?? 0);
+        const availableChargeKw = Number(battery.AvailableChargeKw ?? 0);
+        const stateOfChargePct = Number(battery.StateOfChargePct ?? 0);
+        const requestedChargeKw = Number(power.BatteryRequestedChargeKw ?? 0);
+        const isFaulted = battery.Faulted === true;
+        const chargeProtectionActive = battery.ChargeProtectionActive === true;
+        const canRecharge = availableChargeKw > 0 || stateOfChargePct > 0;
+
+        if (status === "ONLINE" && !isFaulted && (operatingState === "CHARGING" || requestedChargeKw > 0)) {
+          return "RECHARGING";
+        }
+
+        if (status === "ONLINE" && !isFaulted && chargeProtectionActive) {
+          return "PROTECTED";
+        }
+
+        if (status === "ONLINE" && !isFaulted && operatingState === "DISCHARGING") {
+          return "DISCHARGING";
+        }
+
+        if (
+          status === "ONLINE"
+          && !isFaulted
+          && !supportAvailable
+          && availableDischargeKw <= 0
+          && canRecharge
+        ) {
+          return "AWAITING CHARGE";
+        }
+        return status;
+      }
+
+      function historyWindowLabel() {
+        if (activeHistoryWindowMs === null) return "All available";
+        const minutes = activeHistoryWindowMs / 60000;
+        if (minutes < 60) return `Last ${minutes} min`;
+        const hours = minutes / 60;
+        if (hours < 24) return hours === 1 ? "Last hour" : `Last ${hours} hours`;
+        const days = hours / 24;
+        return days === 1 ? "Last day" : `Last ${days} days`;
+      }
+
+      function shouldUseAggregateHistory() {
+        return activeHistoryWindowMs === null || activeHistoryWindowMs >= 6 * 60 * 60 * 1000;
+      }
+
+      function historyBucketMs() {
+        if (activeHistoryWindowMs === null) return 60 * 60 * 1000;
+        if (activeHistoryWindowMs <= 6 * 60 * 60 * 1000) return 15 * 60 * 1000;
+        return 60 * 60 * 1000;
+      }
+
+      function historyAggregateLimit() {
+        if (activeHistoryWindowMs === null) return 90000;
+        return Math.min(Math.max(Math.ceil(activeHistoryWindowMs / 1000) + 60, 200), 90000);
+      }
+
+      function historyAggregatePath() {
+        const channels = [
+          "power0/TotalAvailablePowerKw",
+          "water0/AvailablePowerKw",
+          "gas0/AvailablePowerKw",
+          "battery0/AvailableDischargeKw",
+        ];
+        const params = new URLSearchParams({
+          bucketMs: String(historyBucketMs()),
+          limit: String(historyAggregateLimit()),
+        });
+        channels.forEach((channel) => params.append("channel", channel));
+        return `/api/v1/history/timedata/aggregate?${params.toString()}`;
+      }
+
+      function parseSampleTime(entry) {
+        const parsed = new Date(entry?.timestamp);
+        if (Number.isNaN(parsed.getTime())) return null;
+        return parsed;
+      }
+
+      function filteredHistoryEntries(entries) {
+        const sourceEntries = Array.isArray(entries) ? entries : [];
+        if (activeHistoryWindowMs === null) return sourceEntries;
+        const cutoff = Date.now() - activeHistoryWindowMs;
+        return sourceEntries.filter((entry) => {
+          const parsed = parseSampleTime(entry);
+          return parsed !== null && parsed.getTime() >= cutoff;
+        });
+      }
+
+      function sampleBatteryPower(entry) {
+        const power = entry?.power ?? {};
+        if (!power.BatterySupportGranted) return 0;
+        return Math.max(
+          Number(power.TotalAvailablePowerKw ?? 0) - Number(power.PrimaryAvailablePowerKw ?? 0),
+          0,
+        );
+      }
+
+      function sampleSeries(samples) {
+        return {
+          total: samples.map((entry) => Number(entry?.power?.TotalAvailablePowerKw ?? 0)),
+          water: samples.map((entry) => Number(entry?.components?.water0?.AvailablePowerKw ?? 0)),
+          gas: samples.map((entry) => Number(entry?.components?.gas0?.AvailablePowerKw ?? 0)),
+          battery: samples.map(sampleBatteryPower),
+        };
+      }
+
+      function aggregateStats(entry, channel) {
+        return entry?.channels?.[channel] ?? {};
+      }
+
+      function aggregateEntriesToSamples(entries) {
+        return (entries ?? []).map((entry) => ({
+          timestamp: entry.bucketEnd || entry.bucketStart,
+          power: {
+            TotalAvailablePowerKw: aggregateStats(entry, "power0/TotalAvailablePowerKw").last ?? 0,
+            PrimaryAvailablePowerKw: (
+              (aggregateStats(entry, "water0/AvailablePowerKw").last ?? 0)
+              + (aggregateStats(entry, "gas0/AvailablePowerKw").last ?? 0)
+            ),
+            BatterySupportGranted: true,
+          },
+          components: {
+            water0: {
+              AvailablePowerKw: aggregateStats(entry, "water0/AvailablePowerKw").last ?? 0,
+            },
+            gas0: {
+              AvailablePowerKw: aggregateStats(entry, "gas0/AvailablePowerKw").last ?? 0,
+            },
+            battery0: {
+              AvailableDischargeKw: aggregateStats(entry, "battery0/AvailableDischargeKw").last ?? 0,
+            },
+          },
+        }));
+      }
+
+      function historyDomain(samples) {
+        const sampleTimes = samples
+          .map(parseSampleTime)
+          .filter((parsed) => parsed !== null)
+          .map((parsed) => parsed.getTime());
+        const latestMs = sampleTimes.length ? sampleTimes[sampleTimes.length - 1] : Date.now();
+        if (activeHistoryWindowMs !== null) {
+          return {
+            start: latestMs - activeHistoryWindowMs,
+            end: latestMs,
+          };
+        }
+        if (!sampleTimes.length) {
+          return {
+            start: latestMs - 60 * 60 * 1000,
+            end: latestMs,
+          };
+        }
+        if (sampleTimes[0] === latestMs) {
+          return {
+            start: latestMs - 60 * 1000,
+            end: latestMs + 60 * 1000,
+          };
+        }
+        return {
+          start: sampleTimes[0],
+          end: latestMs,
+        };
+      }
+
+      function historyTickStepMs(domain) {
+        if (activeHistoryWindowMs === 5 * 60 * 1000) return 60 * 1000;
+        if (activeHistoryWindowMs === 60 * 60 * 1000) return 10 * 60 * 1000;
+        if (activeHistoryWindowMs === 6 * 60 * 60 * 1000) return 60 * 60 * 1000;
+        if (activeHistoryWindowMs === 24 * 60 * 60 * 1000) return 4 * 60 * 60 * 1000;
+
+        const duration = Math.max(domain.end - domain.start, 60 * 1000);
+        const candidateSteps = [
+          60 * 1000,
+          5 * 60 * 1000,
+          10 * 60 * 1000,
+          30 * 60 * 1000,
+          60 * 60 * 1000,
+          2 * 60 * 60 * 1000,
+          4 * 60 * 60 * 1000,
+          6 * 60 * 60 * 1000,
+          12 * 60 * 60 * 1000,
+          24 * 60 * 60 * 1000,
+        ];
+        return candidateSteps.find((step) => duration / step <= 6) ?? candidateSteps[candidateSteps.length - 1];
+      }
+
+      function timeTicks(domain) {
+        const step = historyTickStepMs(domain);
+        const ticks = [];
+        for (let tick = domain.start; tick <= domain.end + 1; tick += step) {
+          ticks.push(tick);
+        }
+        if (ticks[ticks.length - 1] < domain.end) {
+          ticks.push(domain.end);
+        }
+        return ticks;
+      }
+
+      function xForTimestamp(timestampMs, domain) {
+        const xStart = 20;
+        const xEnd = 700;
+        const duration = Math.max(domain.end - domain.start, 1);
+        const ratio = Math.min(Math.max((timestampMs - domain.start) / duration, 0), 1);
+        return xStart + ratio * (xEnd - xStart);
+      }
+
+      function renderTimeTicks(domain) {
+        const ticks = timeTicks(domain);
+        const includeDate = activeHistoryWindowMs === 24 * 60 * 60 * 1000 || (
+          activeHistoryWindowMs === null && domain.end - domain.start > 12 * 60 * 60 * 1000
+        );
+        document.getElementById("time-ticks").innerHTML = ticks.map((tick, index) => {
+          const x = xForTimestamp(tick, domain);
+          const anchor = index === 0 ? "start" : index === ticks.length - 1 ? "end" : "middle";
+          return `
+            <line x1="${x}" y1="18" x2="${x}" y2="136" class="trend-tick-line"></line>
+            <text x="${x}" y="154" text-anchor="${anchor}" class="trend-axis-label">${escapeHtml(formatAxisTime(tick, includeDate))}</text>
+          `;
+        }).join("");
+      }
+
+      function buildPath(values, samples, maxValue, domain) {
+        if (!values.length) return "";
+        const max = Math.max(maxValue, 1);
+        const yTop = 18;
+        const yBottom = 136;
+        return values.map((value, index) => {
+          const parsedTime = parseSampleTime(samples[index]);
+          const fallbackTime = values.length > 1
+            ? domain.start + ((domain.end - domain.start) * index) / (values.length - 1)
+            : domain.end;
+          const x = xForTimestamp(parsedTime?.getTime() ?? fallbackTime, domain);
+          const y = yBottom - (Math.max(value, 0) / max) * (yBottom - yTop);
+          return `${index === 0 ? "M" : "L"} ${x} ${y}`;
+        }).join(" ");
+      }
+
+      function renderHistory(entries, retainedCount = entries?.length ?? 0) {
+        latestTimedataEntries = Array.isArray(entries) ? entries : [];
+        latestTimedataRetainedCount = Number(retainedCount ?? latestTimedataEntries.length);
+        const samples = filteredHistoryEntries(latestTimedataEntries);
+        const series = sampleSeries(samples);
+        const domain = historyDomain(samples);
+        const maxValue = Math.max(
+          requiredLoadKw,
+          ...series.total,
+          ...series.water,
+          ...series.gas,
+          ...series.battery,
+          1,
+        );
+        document.getElementById("total-path").setAttribute("d", buildPath(series.total, samples, maxValue, domain));
+        document.getElementById("water-path").setAttribute("d", buildPath(series.water, samples, maxValue, domain));
+        document.getElementById("gas-path").setAttribute("d", buildPath(series.gas, samples, maxValue, domain));
+        document.getElementById("battery-path").setAttribute("d", buildPath(series.battery, samples, maxValue, domain));
+        renderTimeTicks(domain);
+
+        const firstSample = samples[0];
+        const latestSample = samples[samples.length - 1];
+        const firstTimestamp = firstSample?.timestamp;
+        const latestTimestamp = latestSample?.timestamp;
+        document.getElementById("history-range").textContent = samples.length
+          ? `${formatDateTime(firstTimestamp)} - ${formatDateTime(latestTimestamp)}`
+          : "No samples in selected window";
+        document.getElementById("history-latest").textContent = formatDateTime(latestTimestamp);
+        document.getElementById("history-window-label").textContent = historyWindowLabel();
+        document.getElementById("history-count").textContent = `${samples.length} visible / ${latestTimedataRetainedCount} retained samples`;
+        document.getElementById("history-source").textContent = latestHistorySource;
+      }
+
+      function eventCards(alertEntries, systemLogEntries, exchangeEntries) {
+        const alerts = (alertEntries ?? []).map((entry, index) => ({
+          kind: "alert",
+          key: messageCardKey("alert", entry, index),
+          alertId: entry.id,
+          ackState: entry.ackState || "UNACKNOWLEDGED",
+          acknowledgedBy: entry.acknowledgedBy,
+          acknowledgedTs: entry.acknowledgedTs,
+          level: entry.level || "INFO",
+          source: entry.componentId || "system",
+          timestamp: entry.lastSeenTs || entry.firstSeenTs,
+          title: entry.code || "ALERT",
+          meta: `${entry.level || "INFO"} · ${entry.componentId || "system"}`,
+          copy: entry.message || "",
+          searchText: [
+            entry.code,
+            entry.level,
+            entry.componentId || "system",
+            entry.message,
+            entry.ackState,
+          ].join(" "),
+          detailsLabel: "Alert payload JSON",
+          panes: [
+            ["Alert JSON", entry],
+            ["Details JSON", entry.details ?? {}],
+          ],
+        }));
+
+        const runtime = (systemLogEntries ?? []).map((entry, index) => {
+          const exchangeEntry = relatedExchangeEvent(entry, exchangeEntries);
+          return {
+            kind: "runtime",
+            key: messageCardKey("runtime", entry, index),
+            level: entry.level || "INFO",
+            source: entry.source || "power.system",
+            timestamp: entry.time,
+            title: entry.message || "Runtime message",
+            meta: `${entry.level || "INFO"} · ${formatTime(entry.time)}`,
+            copy: entry.source || "power.system",
+            searchText: [
+              entry.level,
+              entry.source,
+              entry.message,
+              exchangeEntry?.summary,
+              exchangeEntry?.action,
+              exchangeEntry?.origin,
+            ].join(" "),
+            detailsLabel: exchangeEntry ? "Exchange payload JSON" : "No exchange payload matched this runtime log.",
+            panes: exchangeEntry
+              ? [
+                  ["Sent JSON", exchangeEntry.request],
+                  ["Response JSON", exchangeEntry.response],
+                ]
+              : [["Runtime log JSON", entry]],
+          };
+        });
+
+        return [...alerts, ...runtime].sort((left, right) => eventTimestampMs(right) - eventTimestampMs(left));
+      }
+
+      function renderAlertLifecycle(entries) {
+        latestAlertLifecycleEntries = entries ?? [];
+        const list = document.getElementById("alert-lifecycle-list");
+        const latestEntry = latestAlertLifecycleEntries[0];
+        document.getElementById("alert-lifecycle-count").textContent = `${latestAlertLifecycleEntries.length} records`;
+        document.getElementById("alert-lifecycle-latest").textContent = latestEntry
+          ? `${latestEntry.eventType} · ${formatTime(latestEntry.timestamp)}`
+          : "-";
+
+        if (!latestAlertLifecycleEntries.length) {
+          list.innerHTML = '<div class="empty">No persisted alert lifecycle records yet.</div>';
+          return;
+        }
+
+        list.innerHTML = latestAlertLifecycleEntries.slice(0, 12).map((entry) => `
+          <div class="lifecycle-entry">
+            <strong>${escapeHtml(entry.eventType || "EVENT")}</strong>
+            <span>${escapeHtml(entry.code || entry.alertId || "alert")} · ${escapeHtml(entry.componentId || "system")}</span>
+            <span class="item-meta">${escapeHtml(formatTime(entry.timestamp))}</span>
+          </div>
+        `).join("");
+      }
+
+      function renderAlertBanner(alertEntries) {
+        const alerts = alertEntries ?? [];
+        const banner = document.getElementById("alert-banner");
+        const title = document.getElementById("alert-banner-title");
+        const summary = document.getElementById("alert-banner-summary");
+        const unacknowledged = alerts.filter((entry) => entry.ackState !== "ACKNOWLEDGED");
+
+        banner.classList.remove("is-warn", "is-bad");
+        if (!alerts.length) {
+          title.textContent = "No active alerts";
+          summary.textContent = "0 unacknowledged · system normal";
+          return;
+        }
+
+        const highest = [...alerts].sort(
+          (left, right) => severityRank(right.level) - severityRank(left.level),
+        )[0];
+        const tone = highest.level === "ERROR" ? "is-bad" : "is-warn";
+        banner.classList.add(tone);
+        title.textContent = `${highest.level || "INFO"} · ${highest.code || "ALERT"}`;
+        summary.textContent = `${unacknowledged.length} unacknowledged · ${highest.componentId || "system"} · ${highest.message || ""}`;
+      }
+
+      function updateEventSourceFilter(cards) {
+        const select = document.getElementById("event-source-filter");
+        const sources = [...new Set(cards.map((card) => card.source).filter(Boolean))].sort();
+        if (activeEventSource !== "all" && !sources.includes(activeEventSource)) {
+          activeEventSource = "all";
+        }
+
+        select.innerHTML = [
+          '<option value="all">All sources</option>',
+          ...sources.map((source) => `
+            <option value="${escapeHtml(source)}" ${source === activeEventSource ? "selected" : ""}>
+              ${escapeHtml(source)}
+            </option>
+          `),
+        ].join("");
+      }
+
+      function eventKindMatches(card) {
+        if (activeEventFilter === "all") return true;
+        if (activeEventFilter === "unacknowledged") {
+          return card.kind === "alert" && card.ackState !== "ACKNOWLEDGED";
+        }
+        return card.kind === activeEventFilter;
+      }
+
+      function eventSearchMatches(card) {
+        if (!activeEventSearch) return true;
+        return String(card.searchText || "").toLowerCase().includes(activeEventSearch);
+      }
+
+      function eventControlMatches(card) {
+        if (!eventKindMatches(card)) return false;
+        if (activeEventLevel !== "all" && card.level !== activeEventLevel) return false;
+        if (activeEventSource !== "all" && card.source !== activeEventSource) return false;
+        return eventSearchMatches(card);
+      }
+
+      function renderEvents(alertEntries, systemLogEntries, exchangeEntries, alertLifecycleEntries = latestAlertLifecycleEntries) {
+        latestAlertEntries = alertEntries ?? [];
+        latestSystemLogEntries = systemLogEntries ?? [];
+        latestExchangeEntries = exchangeEntries ?? [];
+        document.getElementById("alert-count").textContent = latestAlertEntries.length;
+        renderAlertBanner(latestAlertEntries);
+        const acknowledgedActive = latestAlertEntries.filter((entry) => entry.ackState === "ACKNOWLEDGED").length;
+        const openActive = Math.max(latestAlertEntries.length - acknowledgedActive, 0);
+        document.getElementById("alert-ack-count").textContent = String(acknowledgedActive);
+        document.getElementById("alert-open-count").textContent = String(openActive);
+        renderAlertLifecycle(alertLifecycleEntries);
+
+        const list = document.getElementById("events-list");
+        const allCards = eventCards(latestAlertEntries, latestSystemLogEntries, latestExchangeEntries);
+        updateEventSourceFilter(allCards);
+        const visibleCards = allCards.filter(eventControlMatches);
+        document.getElementById("event-count").textContent = `${visibleCards.length} shown / ${allCards.length} events`;
+        if (!visibleCards.length) {
+          list.innerHTML = '<div class="empty">No events match the current filter.</div>';
+          return;
+        }
+
+        list.innerHTML = visibleCards.slice(0, 24).map((card) => {
+          const isOpen = expandedMessageCards.has(card.key);
+          const isAcknowledged = card.ackState === "ACKNOWLEDGED";
+          return `
+          <article class="${card.kind === "alert" ? "alert-item" : "log-entry"} ${isOpen ? "is-open" : ""} ${card.level === "ERROR" ? "is-error" : card.level === "WARN" ? "is-warn" : ""}">
+            <div class="item-top">
+              <div class="item-main">
+                <div class="item-title">${escapeHtml(card.title)}</div>
+                <div class="item-meta">${escapeHtml(card.meta)}</div>
+              </div>
+              <div class="item-actions">
+                ${card.kind === "alert" ? `
+                  <button class="button small secondary" type="button" data-alert-ack="${escapeHtml(card.alertId)}" ${isAcknowledged ? "disabled" : ""}>
+                    ${isAcknowledged ? "Acknowledged" : "Acknowledge"}
+                  </button>
+                ` : ""}
+                <button class="message-toggle" type="button" data-message-toggle="${escapeHtml(card.key)}" aria-expanded="${isOpen}">
+                  ${isOpen ? "Hide message" : "Show message"}
+                </button>
+              </div>
+            </div>
+            <div class="item-copy">${escapeHtml(card.copy)}</div>
+            ${card.kind === "alert" ? `
+              <div class="ack-meta">
+                <span class="status-chip ${ackTone(card.ackState)}">${escapeHtml(card.ackState)}</span>
+                <span class="item-meta">${isAcknowledged ? `by ${escapeHtml(card.acknowledgedBy || "operator")} · ${escapeHtml(formatTime(card.acknowledgedTs))}` : "Waiting for operator acknowledgement"}</span>
+              </div>
+            ` : ""}
+            <div class="message-details">
+              <div class="message-body">${escapeHtml(card.detailsLabel)}</div>
+              ${jsonMessageGrid(card.panes)}
+            </div>
+          </article>
+          `;
+        }).join("");
+      }
+
+      function renderChannels(data) {
+        const rows = [];
+        for (const componentId of componentIds) {
+          const channels = data[componentId] ?? {};
+          for (const [name, value] of Object.entries(channels)) {
+            rows.push(`<div class="kv"><span>${escapeHtml(componentId)}/${escapeHtml(name)}</span><strong>${escapeHtml(value)}</strong></div>`);
+          }
+        }
+        document.getElementById("channel-list").innerHTML = rows.join("");
+      }
+
+      function mergeComponentSnapshot(components) {
+        latestComponentData = Object.fromEntries(
+          components.map((entry) => [entry.component, entry.channels]),
+        );
+      }
+
+      function mergeCurrentData(currentData) {
+        for (const [address, value] of Object.entries(currentData ?? {})) {
+          const separatorIndex = address.indexOf("/");
+          if (separatorIndex <= 0) continue;
+
+          const componentId = address.slice(0, separatorIndex);
+          const channelName = address.slice(separatorIndex + 1);
+          latestComponentData[componentId] = {
+            ...(latestComponentData[componentId] ?? {}),
+            [channelName]: value,
+          };
+        }
+      }
+
+      function inputModeFromState(feederState) {
+        if (feederState?.mode) return feederState.mode;
+        if (feederState?.feeder?.running) return feederState.feeder.profile;
+        if (feederState?.running) return feederState.profile;
+        return "realistic";
+      }
+
+      function feederRuntimeFromState(feederState) {
+        return feederState?.feeder ?? feederState ?? { running: false };
+      }
+
+      function inputModeLabel(mode) {
+        return String(mode || "realistic").split("_").map((part) => (
+          part.charAt(0).toUpperCase() + part.slice(1)
+        )).join(" ");
+      }
+
+      function syncInputModeButtons(mode) {
+        document.querySelectorAll("[data-input-mode]").forEach((button) => {
+          button.classList.toggle("is-active", button.dataset.inputMode === mode);
+        });
+      }
+
+      function updateDashboard(data, feeder) {
+        const power = data.power0 ?? {};
+        const water = data.water0 ?? {};
+        const gas = data.gas0 ?? {};
+        const battery = data.battery0 ?? {};
+        const primary = Number(power.PrimaryAvailablePowerKw ?? 0);
+        const total = Number(power.TotalAvailablePowerKw ?? 0);
+        const coverage = requiredLoadKw > 0 ? Math.min((total / requiredLoadKw) * 100, 100) : 0;
+        const mode = power.Mode || "OUTAGE";
+        const batteryStatus = batteryDisplayStatus(battery, power);
+
+        setChip("mode-chip", mode, modeTone(mode));
+        setChip("controller-chip", mode, modeTone(mode));
+        setChip("water-status", water.Status || "OFFLINE", statusTone(water.Status));
+        setChip("gas-status", gas.Status || "OFFLINE", statusTone(gas.Status));
+        setChip("battery-status", batteryStatus, statusTone(batteryStatus));
+        setNodeTone("water-node", water.Status);
+        setNodeTone("gas-node", gas.Status);
+        setNodeTone("battery-node", batteryStatus);
+
+        document.getElementById("edge-status").textContent = `Connected · ${mode}`;
+        document.getElementById("primary-kw").textContent = formatNumber(primary);
+        document.getElementById("total-kw").textContent = formatNumber(total);
+        document.getElementById("water-kw").textContent = formatNumber(water.AvailablePowerKw);
+        document.getElementById("gas-kw").textContent = formatNumber(gas.AvailablePowerKw);
+        document.getElementById("battery-kw").textContent = formatNumber(battery.AvailableDischargeKw);
+        document.getElementById("coverage-pct").textContent = `${Math.round(coverage)}%`;
+        document.getElementById("coverage-bar").style.width = `${coverage}%`;
+        document.getElementById("reason").textContent = power.Reason || "-";
+        document.getElementById("dispatch-policy").textContent = power.DispatchPolicyId || "default";
+        document.getElementById("battery-requested").textContent = boolText(power.BatterySupportRequested);
+        document.getElementById("battery-granted").textContent = boolText(power.BatterySupportGranted);
+        document.getElementById("transition-ts").textContent = formatTime(power.LastTransitionTs);
+        const inputMode = inputModeFromState(feeder);
+        const feederRuntime = feederRuntimeFromState(feeder);
+        const feederInterval = feederRuntime.running ? ` @ ${feederRuntime.interval_s}s` : "";
+        document.getElementById("feeder-status").textContent = `${inputModeLabel(inputMode)}${feederInterval}`;
+        syncInputModeButtons(inputMode);
+
+        document.getElementById("water-available").textContent = `${formatNumber(water.AvailablePowerKw)} kW`;
+        document.getElementById("water-quality").textContent = power.WaterTelemetryQuality || "OFFLINE";
+        document.getElementById("water-age").textContent = formatAgeMs(power.WaterSourceAgeMs);
+        document.getElementById("water-faulted").textContent = boolText(water.Faulted);
+        document.getElementById("water-updated").textContent = formatTime(water.LastUpdateTs);
+        document.getElementById("gas-available").textContent = `${formatNumber(gas.AvailablePowerKw)} kW`;
+        document.getElementById("gas-quality").textContent = power.GasTelemetryQuality || "OFFLINE";
+        document.getElementById("gas-age").textContent = formatAgeMs(power.GasSourceAgeMs);
+        document.getElementById("gas-faulted").textContent = boolText(gas.Faulted);
+        document.getElementById("gas-updated").textContent = formatTime(gas.LastUpdateTs);
+        document.getElementById("battery-soc").textContent = `${formatNumber(battery.StateOfChargePct)}%`;
+        document.getElementById("battery-quality").textContent = power.BatteryTelemetryQuality || "OFFLINE";
+        document.getElementById("battery-age").textContent = formatAgeMs(power.BatterySourceAgeMs);
+        document.getElementById("battery-discharge").textContent = `${formatNumber(battery.AvailableDischargeKw)} kW`;
+        document.getElementById("battery-support").textContent = boolText(battery.SupportAvailable);
+
+        renderChannels(data);
+      }
+
+      async function fetchComponent(componentId) {
+        const response = await fetch(`/api/v1/components/${componentId}`);
+        if (!response.ok) throw new Error(`Failed to fetch ${componentId}`);
+        return response.json();
+      }
+
+      async function fetchJson(path) {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`Failed to fetch ${path}`);
+        return response.json();
+      }
+
+      async function fetchOptionalJson(path, fallback) {
+        try {
+          return await fetchJson(path);
+        } catch (error) {
+          return fallback;
+        }
+      }
+
+      async function postJson(path, payload) {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          const errorPayload = await response.json().catch(() => ({}));
+          throw new Error(errorPayload.message || `Failed to post ${path}`);
+        }
+        return response.json();
+      }
+
+      async function fetchComponentSnapshotIfNeeded() {
+        if (liveChannelStreamConnected && Object.keys(latestComponentData).length) {
+          return;
+        }
+
+        const components = await Promise.all(componentIds.map(fetchComponent));
+        mergeComponentSnapshot(components);
+      }
+
+      async function ensureLiveChannelStream() {
+        if (liveChannelStream || liveChannelStreamConnecting) return;
+
+        liveChannelStreamConnecting = true;
+        try {
+          const payload = await postJson("/jsonrpc", {
+            jsonrpc: "2.0",
+            id: "dashboard-live-subscription",
+            method: "subscribeChannels",
+            params: {
+              channels: liveChannelAddresses,
+              count: 1,
+            },
+          });
+          const result = payload.result ?? {};
+          if (!result.streamUrl) throw new Error("subscribeChannels did not return a stream URL");
+
+          mergeCurrentData(result.currentData);
+          updateDashboard(latestComponentData, latestFeederState);
+          liveChannelStream = new EventSource(`${result.streamUrl}?intervalMs=1000`);
+          liveChannelStream.onopen = () => {
+            liveChannelStreamConnected = true;
+            liveChannelStreamConnecting = false;
+          };
+          liveChannelStream.addEventListener("currentData", (event) => {
+            const message = JSON.parse(event.data);
+            mergeCurrentData(message.params);
+            updateDashboard(latestComponentData, latestFeederState);
+          });
+          liveChannelStream.onerror = () => {
+            liveChannelStreamConnected = false;
+            liveChannelStreamConnecting = false;
+            liveChannelStream?.close();
+            liveChannelStream = null;
+          };
+        } catch (error) {
+          liveChannelStreamConnected = false;
+          liveChannelStreamConnecting = false;
+        }
+      }
+
+      function timedataPath() {
+        if (activeHistoryWindowMs === null) return "/api/v1/timedata";
+        return `/api/v1/timedata?windowMs=${activeHistoryWindowMs}`;
+      }
+
+      function renderTimedataPayload(timedata, source = "Live buffer") {
+        latestHistorySource = source;
+        renderHistory(timedata.entries, timedata.totalBufferedCount);
+      }
+
+      async function refreshHistory() {
+        if (shouldUseAggregateHistory()) {
+          const aggregate = await fetchOptionalJson(historyAggregatePath(), null);
+          if (aggregate) {
+            renderTimedataPayload(
+              {
+                entries: aggregateEntriesToSamples(aggregate.entries),
+                totalBufferedCount: aggregate.count,
+              },
+              `Historian aggregate · ${formatNumber(historyBucketMs() / 60000)} min buckets`,
+            );
+            return;
+          }
+        }
+
+        renderTimedataPayload(await fetchJson(timedataPath()));
+      }
+
+      async function refreshDashboard() {
+        const [, feeder, alerts, systemLog, exchangeLog, alertHistory] = await Promise.all([
+          fetchComponentSnapshotIfNeeded(),
+          fetchJson("/api/v1/feeder"),
+          fetchJson("/api/v1/alerts"),
+          fetchJson("/api/v1/system-log"),
+          fetchJson("/api/v1/exchange-log"),
+          fetchOptionalJson("/api/v1/history/alerts?limit=30", { entries: [] }),
+        ]);
+        latestFeederState = feeder;
+        updateDashboard(latestComponentData, latestFeederState);
+        renderEvents(alerts.entries, systemLog.entries, exchangeLog.entries, alertHistory.entries);
+        await refreshHistory();
+        ensureLiveChannelStream();
+      }
+
+      async function runTick() {
+        const response = await fetch("/api/v1/cycle/tick", { method: "POST" });
+        if (!response.ok) throw new Error("Failed to run controller cycle");
+        const result = await response.json();
+        document.getElementById("message").textContent = `Tick complete · ${result.channels.Mode}`;
+        await refreshDashboard();
+      }
+
+      async function setInputMode(mode) {
+        const payload = { mode };
+        if (mode !== "realistic") {
+          payload.interval_s = defaultFeederIntervalS;
+        }
+        const response = await fetch("/api/v1/input-mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) throw new Error("Failed to change input mode");
+        document.getElementById("message").textContent = `Input mode: ${inputModeLabel(mode)}`;
+        await refreshDashboard();
+      }
+
+      async function stopFeeder() {
+        await setInputMode("realistic");
+      }
+
+      async function acknowledgeAlert(alertId) {
+        const operator = document.getElementById("ack-operator").value.trim() || "dashboard";
+        await postJson(`/api/v1/alerts/${encodeURIComponent(alertId)}/ack`, {
+          operator,
+          note: "Acknowledged from dashboard events view.",
+        });
+        document.getElementById("message").textContent = `Alert acknowledged · ${alertId}`;
+        await refreshDashboard();
+      }
+
+      document.getElementById("refresh-button").addEventListener("click", () => refreshDashboard().catch((error) => {
+        document.getElementById("message").textContent = error.message;
+      }));
+      document.getElementById("top-refresh").addEventListener("click", () => refreshDashboard().catch((error) => {
+        document.getElementById("message").textContent = error.message;
+      }));
+      document.getElementById("tick-button").addEventListener("click", () => runTick().catch((error) => {
+        document.getElementById("message").textContent = error.message;
+      }));
+      document.getElementById("feeder-stop").addEventListener("click", () => stopFeeder().catch((error) => {
+        document.getElementById("message").textContent = error.message;
+      }));
+      document.querySelectorAll("[data-view-target]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setActiveView(button.dataset.viewTarget);
+        });
+      });
+      document.querySelectorAll("[data-view-jump]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setActiveView(button.dataset.viewJump);
+        });
+      });
+      document.querySelectorAll("[data-history-window]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const rawWindow = button.dataset.historyWindow;
+          activeHistoryWindowMs = rawWindow === "all" ? null : Number(rawWindow);
+          document.querySelectorAll("[data-history-window]").forEach((windowButton) => {
+            windowButton.classList.toggle("is-active", windowButton === button);
+          });
+          refreshHistory().catch((error) => {
+            document.getElementById("message").textContent = error.message;
+          });
+        });
+      });
+      document.querySelectorAll("[data-event-filter]").forEach((button) => {
+        button.addEventListener("click", () => {
+          activeEventFilter = button.dataset.eventFilter;
+          document.querySelectorAll("[data-event-filter]").forEach((filterButton) => {
+            filterButton.classList.toggle("is-active", filterButton === button);
+          });
+          renderEvents(latestAlertEntries, latestSystemLogEntries, latestExchangeEntries);
+        });
+      });
+      document.getElementById("event-level-filter").addEventListener("change", (event) => {
+        activeEventLevel = event.target.value;
+        renderEvents(latestAlertEntries, latestSystemLogEntries, latestExchangeEntries);
+      });
+      document.getElementById("event-source-filter").addEventListener("change", (event) => {
+        activeEventSource = event.target.value;
+        renderEvents(latestAlertEntries, latestSystemLogEntries, latestExchangeEntries);
+      });
+      document.getElementById("event-search").addEventListener("input", (event) => {
+        activeEventSearch = event.target.value.trim().toLowerCase();
+        renderEvents(latestAlertEntries, latestSystemLogEntries, latestExchangeEntries);
+      });
+      document.addEventListener("click", (event) => {
+        const ackButton = event.target.closest("[data-alert-ack]");
+        if (ackButton && !ackButton.disabled) {
+          acknowledgeAlert(ackButton.dataset.alertAck).catch((error) => {
+            document.getElementById("message").textContent = error.message;
+          });
+          return;
+        }
+
+        const button = event.target.closest("[data-message-toggle]");
+        if (!button) return;
+
+        const key = button.dataset.messageToggle;
+        const nextOpen = !expandedMessageCards.has(key);
+        if (nextOpen) {
+          expandedMessageCards.add(key);
+        } else {
+          expandedMessageCards.delete(key);
+        }
+
+        const card = button.closest(".alert-item, .log-entry");
+        if (card) {
+          card.classList.toggle("is-open", nextOpen);
+        }
+        button.textContent = nextOpen ? "Hide message" : "Show message";
+        button.setAttribute("aria-expanded", String(nextOpen));
+      });
+      document.querySelectorAll("[data-input-mode]").forEach((button) => {
+        button.addEventListener("click", () => setInputMode(button.dataset.inputMode).catch((error) => {
+          document.getElementById("message").textContent = error.message;
+        }));
+      });
+      window.addEventListener("hashchange", () => {
+        setActiveView(window.location.hash.replace("#", ""), false);
+      });
+
+      setActiveView(window.location.hash.replace("#", ""), false);
+      refreshDashboard().catch((error) => {
+        document.getElementById("message").textContent = error.message;
+      });
+      setInterval(() => {
+        refreshDashboard().catch((error) => {
+          document.getElementById("message").textContent = error.message;
+        });
+      }, 2000);
+    </script>
+  </body>
+</html>

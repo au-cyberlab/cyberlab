@@ -1,0 +1,66 @@
+---
+- name: Remove old OpenPLC folder if it exists
+  ansible.builtin.file:
+    path: "{{ openplc_dir }}"
+    state: absent
+
+- name: Build Gas Power System JSON-RPC endpoint
+  ansible.builtin.set_fact:
+    gas_power_system_server_host: "{{ groups['power_system'][0] }}"
+    gas_power_jsonrpc_url: >-
+      http://{{ hostvars[groups['power_system'][0]].ansible_host }}:{{ hostvars[groups['power_system'][0]].power_system_port | default(9003) }}/jsonrpc
+  when: gas_power_integration_enabled | default(true) | bool
+
+- name: Clone clean OpenPLC repository
+  ansible.builtin.git:
+    repo: "{{ openplc_repo }}"
+    dest: "{{ openplc_dir }}"
+    version: master
+
+- name: Copy gas overlay files into OpenPLC folder
+  ansible.builtin.shell:
+    cmd: "cp -R {{ repo_folder }}/src/gas_overlay/* {{ openplc_dir }}/"
+
+- name: Check gas compile script exists
+  ansible.builtin.stat:
+    path: "{{ openplc_dir }}/webserver/scripts/compile_program_gas.sh"
+  register: gas_compile_script
+
+- name: Stop if gas compile script is missing
+  ansible.builtin.fail:
+    msg: "compile_program_gas.sh was not copied into OpenPLC"
+  when: not gas_compile_script.stat.exists
+
+- name: Build gas Docker image
+  ansible.builtin.shell:
+    cmd: "docker build -f Dockerfile.gas -t {{ image_name }} ."
+    chdir: "{{ openplc_dir }}"
+
+- name: Remove old gas container if it exists
+  ansible.builtin.shell: "docker rm -f {{ container_name }} || true"
+
+- name: Run gas container
+  ansible.builtin.shell: >
+    docker run -d --name {{ container_name }}
+    -p 5001:5001
+    -p 43628:43628
+    -p 1502:1502
+    -e POWER_INTEGRATION_ENABLED={{ gas_power_integration_enabled | default(true) | ternary('true', 'false') }}
+    -e POWER_JSONRPC_URL={{ power_jsonrpc_url | default(gas_power_jsonrpc_url | default('http://power_system-server.power_system.lab:9003/jsonrpc'), true) }}
+    -e POWER_REQUEST_TIMEOUT=3
+    -e POWER_TELEMETRY_INTERVAL_SECONDS={{ gas_power_telemetry_interval_seconds | default(2) }}
+    -e GAS_ONLINE_POWER_KW={{ gas_online_power_kw | default(100) }}
+    -e GAS_DEGRADED_POWER_KW={{ gas_degraded_power_kw | default(50) }}
+    -e GAS_OFFLINE_POWER_KW={{ gas_offline_power_kw | default(0) }}
+    {{ image_name }}
+
+- name: Wait for gas API port
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: 5001
+    timeout: 180
+
+- name: Show Gas deployment URL
+  ansible.builtin.debug:
+    msg:
+      - "Gas UI: http://{{ ansible_host }}:{{ 5001 }}"

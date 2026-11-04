@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "message_type": "power.output",
+  "source": "power",
+  "target": "all",
+  "timestamp": "2026-05-24T00:00:00+00:00",
+  "event_id": "example-power-output-event",
+  "correlation_id": "example-correlation-id",
+  "payload": {
+    "status": "degraded",
+    "total_power_available": 60.0,
+    "battery_power_used": 10.0,
+    "unit": "kW",
+    "source_breakdown": {
+      "water": 30.0,
+      "gas": 20.0,
+      "battery": 10.0
+    },
+    "demand": 100.0,
+    "battery_charge_level": 70.0,
+    "unserved_power": 40.0,
+    "reason": "GENERATION_SHORTFALL"
+  }
+}

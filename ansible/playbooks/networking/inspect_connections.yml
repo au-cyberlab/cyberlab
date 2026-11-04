@@ -1,0 +1,45 @@
+---
+# Run manually on the deployment's Ansible controller after deployment completes.
+# Transport inspection is independent of BGP/OSPF, machine roles and NAT policy.
+- name: Add the cross-deployment router for this run
+  hosts: ansible_machine
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Add the router as a connection endpoint
+      ansible.builtin.include_tasks: cross_deployment_router_host.yml
+      vars:
+        router_groups: [connection_endpoints]
+      when: cross_deployment_router is defined
+
+- name: Inspect configured endpoint connections
+  hosts: connection_endpoints
+  gather_facts: false
+  remote_user: "{{ os_user }}"
+  vars:
+    connection_report_dir: "{{ lookup('env', 'HOME') }}/ansible/logs/connections"
+    connection_inspect_tasks:
+      native: connections/native_inspect.yml
+  tasks:
+    - name: Wait for endpoint SSH access
+      ansible.builtin.wait_for_connection:
+        timeout: 120
+
+    - name: Validate inspection inputs
+      ansible.builtin.assert:
+        that:
+          - connection_probe.transport in connection_inspect_tasks
+          - connection_probe.id is match('^[a-zA-Z0-9_-]{1,64}$')
+          - inventory_hostname is match('^[a-zA-Z0-9_.-]+$')
+          - connection_probe.routing_table | default('main') == 'main'
+          - not (connection_probe.namespace | default(''))
+      loop: "{{ connection_probes }}"
+      loop_control:
+        loop_var: connection_probe
+
+    - name: Inspect each connection using its supported adapter
+      ansible.builtin.include_tasks:
+        file: "{{ connection_inspect_tasks[connection_probe.transport] }}"
+      loop: "{{ connection_probes }}"
+      loop_control:
+        loop_var: connection_probe

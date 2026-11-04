@@ -1,0 +1,35 @@
+{
+  "smtp": {
+    "enabled": {{ email_simulator_smtp_enabled | default(true) | lower }},
+    "host": "{{ email_simulator_mail_host | default('server.web.mail') }}",
+    "connect_host": "{{ email_simulator_mail_connect_host | default('email-server.web.lab') }}",
+    "tls_server_name": "{{ email_simulator_mail_tls_server_name | default('server.web.mail') }}",
+    "port": {{ email_simulator_mail_port | default(465) }},
+    "username": "{{ email_simulator_mail_account }}",
+    "password": "{{ email_simulator_mail_password }}",
+    "sender": "{{ email_simulator_mail_account }}"
+  },
+  "imap": {
+    "enabled": {{ email_simulator_imap_enabled | default(true) | lower }},
+    "host": "{{ email_simulator_mail_host | default('server.web.mail') }}",
+    "connect_host": "{{ email_simulator_mail_connect_host | default('email-server.web.lab') }}",
+    "tls_server_name": "{{ email_simulator_mail_tls_server_name | default('server.web.mail') }}",
+    "port": {{ email_simulator_imap_port | default(993) }},
+    "username": "{{ email_simulator_mail_account }}",
+    "password": "{{ email_simulator_mail_password }}",
+    "mailbox": "{{ email_simulator_imap_mailbox | default('INBOX') }}",
+    "limit": {{ email_simulator_imap_limit | default(20) }}
+  },
+  "recipients": {
+    "single": "{{ email_simulator_recipient | default(email_simulator_mail_account) }}",
+    "file": "{{ email_simulator_recipients_file | default('') }}"
+  },
+  "kafka": {
+    "bootstrap_servers": "{{ email_simulator_kafka_bootstrap_servers | default('kafka-master.web.lab:32000') }}",
+    "topic": "{{ email_simulator_kafka_topic | default('cyberlab.power.output') }}",
+    "client_id": "{{ email_simulator_kafka_client_id | default('email_simulator') }}",
+    "group_id": "{{ email_simulator_kafka_group_id | default('email_simulator') }}",
+    "auto_offset_reset": "{{ email_simulator_kafka_auto_offset_reset | default('latest') }}",
+    "poll_timeout_ms": {{ email_simulator_kafka_poll_timeout_ms | default(1000) }}
+  }
+}

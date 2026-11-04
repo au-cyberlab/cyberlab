@@ -1,0 +1,59 @@
+
+- name: Apply Custom Resource Definitions
+  ansible.builtin.shell:
+    cmd: "/usr/local/bin/kubectl apply -f crds.yaml"
+    chdir: "{{ repo_folder }}/src"
+- name: Wait for kubectl to be ready
+  ansible.builtin.shell: until /usr/local/bin/kubectl; do :; done;
+- name: Decrypt SOPS key
+  ansible.builtin.shell: /usr/local/bin/kubectl get secrets sops-age -n=flux-system -o yaml | yq e '.data."age.agekey"' | base64 --decode > key.txt
+  become: false
+- name: Deploy Namespaces
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -f namespaces.yaml
+    chdir: "{{ repo_folder }}/src/core"
+- name: Decrypt image-pull secret
+  ansible.builtin.shell: "/usr/local/bin/sops -d --ignore-mac --age $SOPS_AGE_KEY_FILE {{ repo_folder }}/src/core/image-pull-secret.yaml | /usr/local/bin/kubectl apply -f -"
+  become: false
+  environment:
+    SOPS_AGE_KEY_FILE: ./key.txt
+- name: Deploy Controllers
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -k controllers
+    chdir: "{{ repo_folder }}/src"
+- name: Deploy Certs
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -k certs
+    chdir: "{{ repo_folder }}/src"
+  register: result
+  until: result.rc == 0
+  retries: 10
+  delay: 10
+  ignore_errors: true
+- name: Decrypt and apply secrets
+  ansible.builtin.shell:
+    cmd: "/usr/local/bin/sops -d --ignore-mac --age $SOPS_AGE_KEY_FILE {{ repo_folder }}/src/secrets/{{ item }} | /usr/local/bin/kubectl apply -f -"
+  loop:
+    - mysql-secret.yaml
+    - openemr-secret.yaml
+    - redis-secret.yaml
+  register: result
+  until: result.rc == 0
+  retries: 10
+  delay: 10
+  ignore_errors: true
+  environment:
+    SOPS_AGE_KEY_FILE: ./key.txt
+- name: Deploy applications kustomization
+  ansible.builtin.shell:
+    cmd: /usr/local/bin/kubectl apply -k applications
+    chdir: "{{ repo_folder }}/src"
+  register: result
+  until: result.rc == 0
+  retries: 10
+  delay: 10
+  ignore_errors: true
+- name: Remove sops key
+  ansible.builtin.file:
+    path: ./key.txt
+    state: absent

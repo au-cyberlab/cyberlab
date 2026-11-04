@@ -1,0 +1,19 @@
+$ORIGIN testing.lab.
+$TTL 86400
+@ IN SOA	testing.lab. admin.testing.lab. (
+2024121800;
+43200;
+900;
+1814400;
+7200;
+)
+
+Worker_1 IN A 10.0.8.37
+Worker_2 IN A 10.0.8.38
+Master IN A 10.0.8.39
+Worker_1 IN AAAA fe80::14:16ff:fe3a:d13d
+Worker_2 IN AAAA fe80::b6:fbff:fef9:cefd
+Master IN AAAA fe80::4e:39ff:fe30:3cdb
+hospital IN A 10.0.8.39
+hospital IN AAAA fe80::4e:39ff:fe30:3cdb
+_http._tcp.hospital.testing.lab. 86400 IN SRV 10 5 8000 master.testing.lab

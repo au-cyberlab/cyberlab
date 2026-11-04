@@ -1,0 +1,30 @@
+---
+- name: {{ group_name }} package setup
+  hosts: {{ group_name }}
+  become: true
+  connection: ssh
+  tasks:
+{% if hostvars[groups[group_name][0]]['packages'] %}
+    - name: {{ group_name }} package setup (apt)
+      ansible.builtin.apt:
+        name: "{{ '{{' }} item.key {{ '}}' }}"
+        state: "{{ '{{' }} item.value {{ '}}' }}"
+      loop: "{{ '{{' }} packages | dict2items {{ '}}' }}"
+      ignore_errors: true
+    - name: {{ group_name }} package setup (dnf)
+      ansible.builtin.dnf:
+        name: "{{ '{{' }} item.key {{ '}}' }}"
+        state: "{{ '{{' }} item.value {{ '}}' }}"
+      loop: "{{ '{{' }} packages | dict2items {{ '}}' }}"
+      ignore_errors: true
+    - name: {{ group_name }} package setup (package)
+      ansible.builtin.package:
+        name: "{{ '{{' }} item.key {{ '}}' }}"
+        state: "{{ '{{' }} item.value {{ '}}' }}"
+      loop: "{{ '{{' }} packages | dict2items {{ '}}' }}"
+      ignore_errors: true
+{% else %}
+    - name: Notice
+      ansible.builtin.debug:
+        msg: No packages found to install
+{% endif %}

@@ -1,0 +1,16 @@
+name: Create issue branch
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  create-issue-branch:
+    name: Create issue branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create issue branch
+        id: create_branch
+        uses: robvanderleek/create-issue-branch@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GHCR_TOKEN }}

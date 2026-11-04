@@ -1,0 +1,39 @@
+---
+- name: remove all install scripts
+  vars:
+    remove_ssh: false
+    files_to_remove:
+      - /var/lib/cloud/instances/
+      - /var/lib/cloud/instance
+      - /var/log/cloud-init-output.log
+      - /var/log/cloud-init.log
+      - /tmp/instance_script.sh
+      - /tmp/instance_script.zip
+      - /home/{{ os_user }}/user-data-log.log
+      - /home/{{ os_user }}/user-data-script.txt
+      - /home/{{ os_user }}/InstallBGP.sh
+      - /home/{{ os_user }}/SetupVNC.sh
+      - /home/{{ os_user }}/hosts.txt
+
+  hosts: all, !main_jumpbox, !ansible
+  become: yes
+  tasks:
+    - name: Remove all files
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: absent
+      loop: '{{ files_to_remove }}'
+
+    - name: Remove SSH config files
+      when:
+        - remove_ssh
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.ssh/config
+        state: absent
+
+    - name: Remove SSH config files
+      when:
+        - remove_ssh
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+        state: absent

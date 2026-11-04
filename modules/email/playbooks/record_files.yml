@@ -1,0 +1,16 @@
+- name: Create file
+  ansible.builtin.lineinfile:
+    create: true
+    path: ~/emails.txt
+    mode: 0666
+    line: "======== EMAILS ========"
+- name: Write emails
+  ansible.builtin.blockinfile:
+    path: ~/emails.txt
+    marker: ""
+    block: |
+      ------
+      EMAIL: admin@{{ item }}.mail
+      PASSWORD: {{ item }}_mail
+  loop: "{{ hostvars['dns_server']['envs'] }}"
+  when: hostvars['dns_server']['envs']

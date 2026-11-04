@@ -1,0 +1,30 @@
+---
+# Installs the tunnel helper and its boot-time service. Every deployment's
+# controller runs this against the one cross-deployment router, so an installed copy is
+# only replaced by a newer VERSION, never an older one.
+- name: Read the installed tunnel helper version
+  ansible.builtin.command: /usr/local/sbin/cross_deployment_tunnels.py version
+  register: installed_helper
+  changed_when: false
+  failed_when: false
+
+- name: Read the bundled tunnel helper version
+  ansible.builtin.set_fact:
+    bundled_helper_version: "{{ lookup('file', 'files/cross_deployment_tunnels.py') | regex_search('^VERSION = (\\d+)$', '\\1', multiline=True) | first | int }}"
+
+- name: Install the tunnel helper and boot-time service if ours is newer
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: files/cross_deployment_tunnels.py, dest: /usr/local/sbin/cross_deployment_tunnels.py, mode: '0755'}
+    - {src: files/cross-deployment-tunnels.service, dest: /etc/systemd/system/cross-deployment-tunnels.service, mode: '0644'}
+    - {src: files/cross-deployment-dns@.service, dest: /etc/systemd/system/cross-deployment-dns@.service, mode: '0644'}
+  when: installed_helper.rc != 0 or (installed_helper.stdout | int) < (bundled_helper_version | int)
+
+- name: Enable the boot-time tunnel service
+  ansible.builtin.systemd:
+    name: cross-deployment-tunnels
+    enabled: yes
+    daemon_reload: yes

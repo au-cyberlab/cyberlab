@@ -1,0 +1,32 @@
+---
+- name: Install Quagga
+  become: yes
+  ansible.builtin.shell:
+    cmd: sudo yum install -y quagga
+
+- name: Generate Quagga zebra config
+  become: yes
+  ansible.builtin.template:
+    src: templates/quagga_zebra.conf.j2
+    dest: /etc/quagga/zebra.conf
+    owner: quagga
+    group: quagga
+    mode: '0644'
+
+- name: Generate Quagga BGP config
+  become: yes
+  ansible.builtin.template:
+    src: templates/quagga_bgpd.conf.j2
+    dest: /etc/quagga/bgpd.conf
+    owner: quagga
+    group: quagga
+    mode: '0644'
+
+- name: Start the Quagga service
+  become: yes
+  ansible.builtin.shell: |
+    sudo systemctl enable zebra
+    sudo systemctl enable bgpd
+
+    sudo systemctl start zebra
+    sudo systemctl start bgpd

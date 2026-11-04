@@ -1,0 +1,16 @@
+- name: Set defaults
+  ansible.builtin.include_tasks:
+    file: defaults.yml
+    apply:
+      delegate_to: "dns_server"
+  when: '"server" == role'
+
+- name: Install mailcow
+  ansible.builtin.include_tasks: install.yml
+  when: '"server" == role'
+
+- name: Save email/passwords
+  ansible.builtin.include_tasks:
+    file: record_files.yml
+    apply:
+      delegate_to: "local_jumpbox"

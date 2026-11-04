@@ -1,0 +1,4 @@
+environment_vars:
+  deploy: true
+  dnssec: false
+  install_mail: false

@@ -1,0 +1,17 @@
+mode: immediate
+silent: false
+branchName: "${issue.number}-${issue.title,}"
+commentMessage: "Branch [${branchName}](https://github.com/UAdelaide/CyberLab/tree/${branchName}) created for this issue."
+autoLinkIssue: true
+autoCloseIssue: true
+autoDeleteBranch: true
+gitSafeReplacementChar: "-"
+branches:
+  - label: no-branch
+    skipBranch: true
+  - label: project
+    prefix: project/
+  - label: feature
+    prefix: feature/
+  - label: bug
+    prefix: fix/

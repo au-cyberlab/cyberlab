@@ -1,0 +1,13 @@
+- name: If there are no email servers stop play
+  ansible.builtin.fail:
+    msg: No email servers, aborting play
+  when: groups['email'] | default([]) | length == 0
+  run_once: true
+
+- name: Assign default
+  ansible.builtin.set_fact:
+    email:
+      default: "{{ groups['email'][0] }}"
+  when:
+    - groups['email'] is defined
+    - email['default'] is not defined

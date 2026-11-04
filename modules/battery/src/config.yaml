@@ -1,0 +1,19 @@
+battery:
+  initial_charge: 0
+  max_charge: 100
+  charge_rate: 20
+  discharge_rate: 20
+  support_power_kw: 80
+  charge_protection_min_pct: 20
+  charge_recovery_pct: 60
+  input_mode: realistic
+  heartbeat_interval_seconds: 2
+  source: battery
+
+power_integration:
+  enabled: true
+  url: "http://localhost:9003"
+  request_timeout_seconds: 5
+  heartbeat_interval_seconds: 2
+  component_id: "battery0"
+  support_min_charge_pct: 20

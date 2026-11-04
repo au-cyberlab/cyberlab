@@ -1,0 +1,301 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: #101820;
+  color: #e8edf2;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.page {
+  width: 92%;
+  max-width: 1300px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-top: 28px;
+  padding-bottom: 40px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+
+.small-title {
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  margin: 0 0 8px 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 34px;
+}
+
+.subtitle {
+  margin-top: 8px;
+  color: #9aa8b4;
+}
+
+.live-box {
+  background-color: #172434;
+  border: 1px solid #26384c;
+  padding: 10px 14px;
+  border-radius: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #d9f99d;
+  font-weight: bold;
+}
+
+.green-dot {
+  width: 10px;
+  height: 10px;
+  background-color: #22c55e;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #22c55e;
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.middle-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.card {
+  background-color: #172434;
+  border: 1px solid #26384c;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 10px 24px rgba(0,0,0,0.18);
+}
+
+.card h2 {
+  margin: 0 0 12px 0;
+  font-size: 15px;
+  color: #b7c3cf;
+}
+
+.main-number {
+  font-size: 30px;
+  font-weight: bold;
+  margin: 0 0 10px 0;
+}
+
+.hint {
+  color: #8fa1b2;
+  font-size: 12px;
+  margin: 0;
+}
+
+.status {
+  font-size: 32px;
+  font-weight: bold;
+  margin: 0 0 10px 0;
+}
+
+.status.online {
+  color: #22c55e;
+}
+
+.status.degraded {
+  color: #facc15;
+}
+
+.status.offline,
+.status.shutdown,
+.status.fault {
+  color: #ef4444;
+}
+
+.bar-background {
+  width: 100%;
+  height: 10px;
+  background-color: #0b1220;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #26384c;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  background-color: #22c55e;
+  border-radius: 20px;
+  transition: width 0.3s, background-color 0.3s;
+}
+
+.bar-fill.warning {
+  background-color: #facc15;
+}
+
+.bar-fill.danger {
+  background-color: #ef4444;
+}
+
+.blue-fill {
+  background-color: #38bdf8;
+}
+
+.reason-card p {
+  font-size: 22px;
+  font-weight: bold;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #26384c;
+  padding: 9px 0;
+  gap: 10px;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row span {
+  color: #91a1b2;
+}
+
+.row b {
+  color: #e5e7eb;
+  text-align: right;
+}
+
+.green-text {
+  color: #22c55e !important;
+}
+
+.yellow-text {
+  color: #facc15 !important;
+}
+
+.button-area {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+button {
+  background-color: #1f3650;
+  color: #e8edf2;
+  border: 1px solid #33506d;
+  border-radius: 12px;
+  padding: 12px 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  background-color: #294766;
+}
+
+.red-button {
+  background-color: #53232b;
+  border-color: #7f1d1d;
+}
+
+.red-button:hover {
+  background-color: #6b2731;
+}
+
+.event-card {
+  margin-bottom: 16px;
+}
+
+.event-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.event-header span {
+  color: #8fa1b2;
+  font-size: 12px;
+}
+
+#eventList {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0 0;
+}
+
+#eventList li {
+  border-bottom: 1px solid #26384c;
+  padding: 10px 0;
+  color: #d7dee7;
+}
+
+#eventList li:last-child {
+  border-bottom: none;
+}
+
+.debug-card {
+  margin-top: 16px;
+}
+
+summary {
+  color: #93c5fd;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.debug-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.debug-box {
+  background-color: #0b1220;
+  border: 1px solid #26384c;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.debug-box h3 {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  color: #b7c3cf;
+}
+
+pre {
+  margin: 0;
+  color: #cbd5e1;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+}
+
+@media (max-width: 1000px) {
+  .header {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .main-grid,
+  .middle-grid,
+  .button-area,
+  .debug-grid {
+    grid-template-columns: 1fr;
+  }
+}

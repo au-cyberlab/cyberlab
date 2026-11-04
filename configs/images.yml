@@ -1,0 +1,72 @@
+fedora:
+  installer: yum
+  user: fedora
+  images:
+    "40":
+      aws: ami-06f3f8a5bc98b1200
+    "41":
+      aws: ami-049f2241f95086e26
+
+ubuntu:
+  installer: apt
+  user: ubuntu
+  images:
+    "20.04":
+      aws: ami-06cd25c905a7e9a0f
+    "22.04":
+      aws: ami-0111f46977d33b84b
+    "24.04":
+      aws: ami-05eb083f152e1dc5e
+    "26.04":
+      aws: ami-0bf9781ca72a0ef3f
+
+opnsense:
+  installer: amazon2
+  user: ec2-user
+  images:
+    default:
+      aws: ami-0fff1784030695ba2
+
+kali:
+  installer: apt
+  user: kali
+  images:
+    default:
+      aws: ami-0a6933f02cf72bca3
+
+amazon:
+  installer: amazon2
+  user: ec2-user
+  images:
+    "2023":
+      aws: ami-080beda09284d47e2
+    "2":
+      aws: ami-096fd57f2d61eec65
+
+rhel:
+  installer: dnf
+  user: ec2-user
+  images:
+    "10":
+      aws: ami-07ffadc8f451992e7
+
+windows:
+  installer: windows
+  user: Administrator
+  images:
+    "2025":
+       aws: ami-0ca5c5e362629f594
+
+debian:
+  installer: apt
+  user: admin
+  images:
+    "13":
+      aws: ami-04ccd752e0917a978
+
+suse:
+  installer: zypper
+  user: ec2-user
+  images:
+    "16":
+      aws: ami-0963fb6bf3306ed16

@@ -1,0 +1,7 @@
+---
+- name: Move package to designated location
+  ansible.builtin.copy:
+    dest: "{{ repo_folder }}/src/"
+    group: "{{ os_user }}"
+    owner: "{{ os_user }}"
+    src: "~/modules/{{ env }}/src/"

@@ -1,0 +1,45 @@
+---
+- name: Inspect native interface, route, NAT rules and peer reachability
+  become: true
+  ansible.builtin.script:
+    cmd: >-
+      {{ playbook_dir }}/files/inspect_native_connection.py
+      --interface {{ connection_probe.interface | quote }}
+      --local-address {{ connection_probe.local_address | quote }}
+      --peer-address {{ connection_probe.peer_address | quote }}
+    executable: python3
+  register: native_inspection
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Record and evaluate native inspection
+  when: not ansible_check_mode
+  block:
+    - name: Create private report directory on the Ansible controller
+      delegate_to: localhost
+      ansible.builtin.file:
+        path: "{{ connection_report_dir }}"
+        state: directory
+        mode: '0700'
+
+    - name: Save diagnostics even when the connection fails
+      delegate_to: localhost
+      ansible.builtin.copy:
+        content: "{{ native_inspection.stdout }}\n{{ native_inspection.stderr | default('') }}\n"
+        dest: "{{ connection_report_dir }}/{{ inventory_hostname }}-{{ connection_probe.id }}.log"
+        mode: '0600'
+
+    - name: Require the requested interface and successful peer reachability
+      ansible.builtin.assert:
+        that: native_inspection.rc == 0
+        fail_msg: "Native connection inspection failed; see ansible/logs/connections on the controller."
+
+    - name: Expose realised connection facts to subsequent consumers
+      ansible.builtin.set_fact:
+        connection_facts: >-
+          {{ connection_facts | default({}) | combine({connection_probe.id: native_inspection.stdout | from_json}) }}
+
+    - name: Show the selected route and attachment
+      ansible.builtin.debug:
+        var: connection_facts[connection_probe.id]

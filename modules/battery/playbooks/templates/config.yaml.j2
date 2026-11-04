@@ -1,0 +1,19 @@
+battery:
+  initial_charge: {{ battery_initial_charge | default(0) }}
+  max_charge: {{ battery_max_charge | default(100) }}
+  charge_rate: {{ battery_charge_rate | default(20) }}
+  discharge_rate: {{ battery_discharge_rate | default(20) }}
+  support_power_kw: {{ battery_support_power_kw | default(80) }}
+  charge_protection_min_pct: {{ battery_charge_protection_min_pct | default(20) }}
+  charge_recovery_pct: {{ battery_charge_recovery_pct | default(60) }}
+  input_mode: {{ battery_input_mode | default('realistic') }}
+  heartbeat_interval_seconds: {{ battery_heartbeat_interval_seconds | default(2) }}
+  source: battery
+
+power_integration:
+  enabled: {{ power_integration_enabled | default(true) | bool | lower }}
+  url: "{{ power_integration_url | default('http://' ~ battery_power_system_url_host ~ ':' ~ (battery_power_system_url_port | string), true) }}"
+  request_timeout_seconds: {{ power_integration_timeout | default(5) }}
+  heartbeat_interval_seconds: {{ power_integration_heartbeat_interval_seconds | default(2) }}
+  component_id: "{{ power_integration_component_id | default('battery0') }}"
+  support_min_charge_pct: {{ power_integration_support_min_charge_pct | default(20) }}

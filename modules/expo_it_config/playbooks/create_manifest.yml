@@ -1,0 +1,130 @@
+# Add expo_it_config as a patch dependency of the publishing system. Set
+# expo_config_url, expo_config_source_id, and expo_config_manifest in that
+# system's host variables. Supply either a scoped source token or the EXPO-IT
+# management key (which creates/rotates a source token).
+- name: Check if there is expo
+  ansible.builtin.set_fact:
+    has_expo: "{{ groups['expo_it'] is defined }}"
+
+- name: Slurp EXPO address from main jumpbox
+  ansible.builtin.slurp:
+    src: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/expo_address"
+  register: expo_address_file
+  delegate_to: main_jumpbox
+  when: not has_expo
+
+- name: Slurp EXPO from main jumpbox
+  ansible.builtin.slurp:
+    src: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/expo_port"
+  register: expo_port_file
+  delegate_to: main_jumpbox
+  when: not has_expo
+
+- name: Slurp EXPO from main jumpbox
+  ansible.builtin.slurp:
+    src: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/expo_api_key"
+  register: expo_api_key_file
+  delegate_to: main_jumpbox
+  when: not has_expo
+
+- name: Set Expo URL and other settings
+  ansible.builtin.set_fact:
+    expo_config_url: "http://{{ expo_address_file.content | b64decode }}:{{ (expo_port_file.content | b64decode) | default(8080) }}"
+    expo_config_api_key: "{{ expo_api_key_file.content | b64decode }}"
+    expo_config_source_id: "{{ expo_config_source_id | default('cyberlab-system') }}"
+  no_log: true
+  when: not has_expo
+
+
+- name: Resolve EXPO-IT API settings from the deployed host
+  ansible.builtin.set_fact:
+    expo_config_url: "http://{{ hostvars[groups['expo_it'][0]].ansible_host }}:{{ hostvars[groups['expo_it'][0]].expo_http_port | default(8080) }}"
+    expo_config_api_key: "{{ hostvars[groups['expo_it'][0]].expo_api_key | default('') }}"
+    expo_config_source_id: "{{ expo_config_source_id | default('cyberlab-system') }}"
+  no_log: true
+  when: has_expo
+
+- name: Create base manifest
+  ansible.builtin.set_fact:
+    expo_config_manifest:
+      apiVersion: expo-it/v1
+      source_id: "{{ expo_config_source_id }}"
+      systems: []
+      services: []
+
+- name: Resolve profile at playbook execution time
+  ansible.builtin.include_tasks: "{{ item }}.yml"
+  loop: "{{ expo_config_profile }}"
+  when:
+    - expo_config_profile is defined
+
+
+- name: Validate EXPO-IT API submission
+  ansible.builtin.assert:
+    that:
+      - expo_config_url | default('') is match('^https?://[^/]+(:[0-9]+)?$')
+      - expo_config_source_id | default('') is match('^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$')
+      - expo_config_manifest is mapping
+      - expo_config_manifest.apiVersion | default('') == 'expo-it/v1'
+      - expo_config_manifest.source_id | default('') == expo_config_source_id
+      - expo_config_source_token | default('') | length > 0 or expo_config_api_key | default('') | length > 0
+    fail_msg: Set a URL, source ID, matching EXPO-IT manifest, and source token or management API key.
+
+- name: Wait for EXPO-IT API to start
+  ansible.builtin.uri:
+    url: "{{ expo_config_url }}/healthz"
+    status_code: 200
+  delegate_to: localhost
+  become: false
+  register: expo_config_health
+  until: expo_config_health.status | default(0) == 200
+  retries: 120
+  delay: 5
+
+- name: Create EXPO-IT configuration source
+  ansible.builtin.uri:
+    url: "{{ expo_config_url }}/api/v1/config/sources"
+    method: POST
+    headers:
+      X-API-Key: "{{ expo_config_api_key }}"
+    body_format: json
+    body:
+      source_id: "{{ expo_config_source_id }}"
+    status_code: [201, 409]
+    return_content: true
+  delegate_to: localhost
+  become: false
+  register: expo_config_source_creation
+  when: expo_config_source_token | default('') | length == 0
+  no_log: true
+
+- name: Rotate token for an existing EXPO-IT configuration source
+  ansible.builtin.uri:
+    url: "{{ expo_config_url }}/api/v1/config/sources/{{ expo_config_source_id }}/rotate-token"
+    method: POST
+    headers:
+      X-API-Key: "{{ expo_config_api_key }}"
+    status_code: 200
+    return_content: true
+  delegate_to: localhost
+  become: false
+  register: expo_config_source_rotation
+  when:
+    - expo_config_source_token | default('') | length == 0
+    - expo_config_source_creation.status == 409
+  no_log: true
+
+- name: Submit configuration after provisioning
+  ansible.builtin.uri:
+    url: "{{ expo_config_url }}/api/v1/config/apply{{ '?dry_run=true' if expo_config_dry_run | default(false) | bool else '' }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ expo_config_source_token | default('') or (expo_config_source_rotation.json.token if expo_config_source_creation.status | default(0) == 409 else expo_config_source_creation.json.token) }}"
+    body_format: json
+    body: "{{ expo_config_manifest }}"
+    status_code: 200
+    return_content: true
+  delegate_to: localhost
+  become: false
+  register: expo_config_apply_result
+  no_log: true

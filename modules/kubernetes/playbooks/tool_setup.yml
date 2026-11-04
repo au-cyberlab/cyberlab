@@ -1,0 +1,25 @@
+---
+- name: Get pkg for k9s
+  when:
+    - "'master' in role"
+    - "install_k9s"
+  ansible.builtin.get_url:
+    url: https://github.com/derailed/k9s/releases/download/v0.50.9/k9s_Linux_amd64.tar.gz
+    dest: /tmp/k9s_Linux_amd64.tar.gz
+    checksum: sha256:5e625efa26c3e14256cf29d242179b32129183b549937ec62d0ad9be1bfe2ca4
+
+- name: Install k9s
+  become: yes
+  when:
+    - "'master' in role"
+    - "install_k9s"
+  ansible.builtin.unarchive:
+    src: /tmp/k9s_Linux_amd64.tar.gz
+    remote_src: yes
+    dest: /usr/local/bin/
+
+- name: Install SOPS
+  ansible.builtin.shell: curl -LO https://github.com/getsops/sops/releases/download/v3.10.2/sops-v3.10.2.linux.amd64 && mv sops-v3.10.2.linux.amd64 /usr/local/bin/sops && chmod +x /usr/local/bin/sops
+
+- name: Install yq
+  ansible.builtin.shell: wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq && chmod +x /usr/local/bin/yq

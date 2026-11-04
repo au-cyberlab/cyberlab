@@ -1,0 +1,32 @@
+! Ansible template for FRR frr.conf
+!
+service integrated-vtysh-config
+!
+ip forwarding
+!
+{% for iface, data in interfaces.items() %}
+interface {{ iface }}
+ ip address {{ data.ipv4 }}/{{ data.mask }}
+!
+{% endfor %}
+router bgp {{ BGP_IDs[ansible_host] }}
+  bgp router-id {{ ansible_host }}
+  no bgp ebgp-requires-policy
+{% for neighbour in neighbours %}
+  neighbor {{ neighbour }} remote-as {{ BGP_IDs[neighbour] }}
+  {{'neighbor ' ~ neighbour ~ ' next-hop-self' if neighbour in next_hop_self else ''}}
+{% endfor %}
+ !
+ address-family ipv4 unicast
+{% for network in networks %}
+    network {{ network }}
+{% endfor %}
+{% for neighbour in neighbours %}
+    neighbor {{ neighbour }} activate
+{% endfor %}
+!
+log file /var/log/frr/frr.log
+!
+line vty
+!
+end

@@ -1,0 +1,56 @@
+# Resolve deployment addresses at task execution time, never in inventory.
+- name: Require one EXPO-IT host for the Power System profile
+  ansible.builtin.assert:
+    that:
+      - groups.get('expo_it', []) | length == 1
+    fail_msg: The power_system EXPO-IT profile requires exactly one expo_it host.
+
+- name: Resolve EXPO-IT API settings from the deployed host
+  ansible.builtin.set_fact:
+    expo_config_url: "http://{{ hostvars[groups['expo_it'][0]].ansible_host }}:{{ hostvars[groups['expo_it'][0]].expo_http_port | default(8080) }}"
+    expo_config_api_key: "{{ hostvars[groups['expo_it'][0]].expo_api_key | default('') }}"
+    expo_config_source_id: "{{ expo_config_source_id | default('cyberlab-power-system') }}"
+  no_log: true
+
+- name: Construct the system block
+  ansible.builtin.set_fact:
+    expo_systems:
+      - id: power-system
+        display_name: Power System
+        hostname: "{{ ansible_host }}"
+        team: "{{ expo_config_team_id | default('bt01') }}"
+        team_name: "{{ expo_config_team_name | default('Blue Team 01') }}"
+
+- name: Construct the services block
+  ansible.builtin.set_fact:
+    expo_services:
+      - id: power-dashboard
+        display_name: Power System dashboard
+        description: Power System dashboard and health endpoint
+        system_id: power-system
+        url: "http://{{ ansible_host }}:{{ power_system_port | default(9003) }}/dashboard"
+        scoring:
+          components:
+            - id: http-health
+              criticality: 5
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:{{ power_system_port | default(9003) }}/api/v1/health"
+            - id: http-defacement
+              criticality: 4
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:{{ power_system_port | default(9003) }}/dashboard"
+                content_regex: "<span>CyberLab Power System</span>"
+            - id: tcp-port
+              criticality: 5
+              # Build the mapping together so Ansible 2.17 retains an integer port.
+              check: "{{ {'type': 'tcp', 'host': ansible_host, 'port': power_system_port | default(9003) | int} }}"
+
+- name: Assemble the Power System resource manifest from deployed addresses
+  ansible.builtin.set_fact:
+    expo_config_manifest:
+      apiVersion: expo-it/v1
+      source_id: "{{ expo_config_source_id }}"
+      systems: "{{ expo_config_manifest.systems + expo_systems }}"
+      services: "{{ expo_config_manifest.services + expo_services }}"

@@ -1,0 +1,10 @@
+environment_vars:
+  spec:
+    worker: # number of worker nodes INSIDE kubernetes, unrelated to the number of worker instances you have
+      replicas: 4
+      cpu: 1
+      memory: 4Gi
+    master:
+      replicas: 1
+      cpu: 3
+      memory: 12Gi

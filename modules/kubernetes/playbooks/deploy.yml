@@ -1,0 +1,16 @@
+---
+- name: Setup Master Node
+  ansible.builtin.include_tasks:
+    file: setup_master.yml
+
+- name: Setup worker nodes
+  ansible.builtin.include_tasks:
+    file: setup_workers.yml
+
+- name: Setup cluster
+  ansible.builtin.include_tasks:
+    file: cluster_setup.yml
+
+- name: Install tools
+  ansible.builtin.include_tasks:
+    file: tool_setup.yml

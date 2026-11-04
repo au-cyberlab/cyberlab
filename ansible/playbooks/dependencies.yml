@@ -1,0 +1,1 @@
+kubernetes: kubernetes/deploy_clusters.yml # setup is run in this order

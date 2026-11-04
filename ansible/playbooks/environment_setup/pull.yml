@@ -1,0 +1,58 @@
+---
+- name: Pull files from github
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Install git on Amazon2
+      become: yes
+      when: 'os_user == "ec2-user"'
+      ansible.builtin.shell:
+        cmd: yum install git -y
+
+    - name: Install git on Ubuntu
+      become: yes
+      when: 'os_user == "ubuntu"'
+      ansible.builtin.apt:
+        name: git
+        state: present
+        update_cache: yes
+
+    - name: Clone repo
+      ansible.builtin.shell:
+        cmd: "git clone --no-checkout --filter=blob:none https://{{ github_token }}@github.com/UAdelaide/CyberLab.git ~/CyberLab"
+
+    - name: Initialise sparse checkout
+      ansible.builtin.shell:
+        cmd: "git sparse-checkout init --no-cone"
+        chdir: "~/CyberLab"
+
+    - name: Configure sparse checkout
+      ansible.builtin.shell:
+        cmd: "git sparse-checkout set ansible/playbooks/ modules/"
+        chdir: "~/CyberLab"
+
+    - name: Checkout branch
+      ansible.builtin.shell:
+        cmd: git checkout {{ branch }}
+        chdir: "~/CyberLab"
+
+    - name: Copy playbooks
+      ansible.builtin.copy:
+        src: ~/CyberLab/ansible/playbooks/
+        dest: ~/ansible/playbooks
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: '0644'
+
+    - name: Copy modules
+      ansible.builtin.copy:
+        src: ~/CyberLab/modules/
+        dest: ~/modules
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: '0644'
+
+    - name: Remove CyberLab directory
+      ansible.builtin.file:
+        path: "~/CyberLab"
+        state: absent

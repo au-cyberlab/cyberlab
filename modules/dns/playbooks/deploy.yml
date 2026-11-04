@@ -1,0 +1,43 @@
+- name: setup all machines
+  ansible.builtin.include_tasks:
+    file: setup.yml
+
+- name: Gather emails
+  ansible.builtin.include_tasks:
+    file: set_emails.yml
+    apply:
+      delegate_to: "{{ host }}"
+  loop: "{{ groups['email'] | default ([]) }}"
+  loop_control:
+    loop_var: host
+  when:
+    - groups['email'] is defined
+    - groups['email'] | length > 0
+
+- name: Install dns
+  ansible.builtin.include_tasks:
+    file: aws_setup.yml
+
+- name: set configs
+  ansible.builtin.include_tasks:
+    file: resolved_config.yml
+    apply:
+      delegate_to: "{{ item }}"
+  when:
+    - item != 'main_jumpbox'
+    - item != 'ansible_machine'
+  loop: "{{ groups['all'] }}"
+
+- name: set configs (ansible)
+  ansible.builtin.include_tasks:
+    file: resolved_config.yml
+    apply:
+      delegate_to: ansible_machine
+      vars:
+        item: ansible_machine
+
+- name: set hosts
+  ansible.builtin.include_tasks:
+    file: setup_hosts.yml
+    apply:
+      delegate_to: local_jumpbox

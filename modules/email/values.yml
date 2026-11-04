@@ -1,0 +1,8 @@
+environment_vars:
+  mailcow_install_dir: "/opt/mailcow-dockerized"
+  domain_aliases: "400"
+  domain_mailboxes: "40"
+  domain_defquota: "2048"
+  domain_maxquota: "10240"
+  domain_quota: "10240"
+  user_quota: "2048"

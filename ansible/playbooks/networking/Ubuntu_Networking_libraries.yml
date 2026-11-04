@@ -1,0 +1,19 @@
+---
+- name: Setup the BGP networking on local jumpbox
+  hosts: all
+  tasks:
+    - name: Install net-tools
+      become: yes
+      when: 'os_user == "ubuntu"'
+      ansible.builtin.apt:
+        name: net-tools
+        state: present
+        update_cache: yes
+
+    - name: Install traceroute
+      become: yes
+      when: 'os_user == "ubuntu"'
+      ansible.builtin.apt:
+        name: traceroute
+        state: present
+        update_cache: yes

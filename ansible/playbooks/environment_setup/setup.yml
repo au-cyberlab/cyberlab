@@ -1,0 +1,6 @@
+# This file needs to be the first thing run by ansible to set up the connection from the environment to the main jumpbox.
+---
+- import_playbook: setup_ansible_ssh_config.yml
+- import_playbook: add_env_to_main_jumpbox.yml
+- import_playbook: add_local_ssh_creds.yml
+- import_playbook: pull.yml

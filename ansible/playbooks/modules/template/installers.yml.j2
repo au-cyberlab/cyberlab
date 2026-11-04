@@ -1,0 +1,27 @@
+---
+- name: Wait for packages to finish
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Wait for package to finish installing
+      ansible.builtin.include_tasks:
+        file: ~/ansible/playbooks/dependency_wait.yml
+      loop:
+        - "ansible/done/{{ group_name }}/packages.done"
+
+- name: Install Installers
+  hosts: {{ group_name }}
+  become: true
+  connection: ssh
+  tasks:
+{% if hostvars[groups[group_name][0]]['installers'] %}
+{% for installer in hostvars[groups[group_name][0]]['installers'] %}
+    - name: {{ installer }} setup
+      ansible.builtin.import_tasks: ~/modules/{{ installer }}/playbooks/deploy.yml
+      ignore_errors: true
+{% endfor %}
+{% else %}
+    - name: Notice
+      ansible.builtin.debug:
+          msg: No installers found to install
+{% endif %}

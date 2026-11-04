@@ -1,0 +1,40 @@
+# Resolve deployment addresses at task execution time, never in inventory.
+- name: Construct the system block
+  ansible.builtin.set_fact:
+    expo_systems:
+      - id: minibus-system
+        display_name: Minibus
+        hostname: "{{ ansible_host }}"
+        team: "{{ expo_config_team_id | default('bt01') }}"
+        team_name: "{{ expo_config_team_name | default('Blue Team 01') }}"
+
+- name: Construct the services block
+  ansible.builtin.set_fact:
+    expo_services:
+      - id: minibus-page
+        display_name: Minibus page
+        description: Minibus page and health endpoint
+        system_id: minibus-system
+        url: "http://{{ ansible_host }}:{{ frontend_port | default(5173) }}/"
+        scoring:
+          components:
+            - id: http-health
+              criticality: 1
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:{{ frontend_port | default(5173) }}/"
+            - id: tcp-port
+              criticality: 1
+              # Build the mapping together so Ansible 2.17 retains an integer port.
+              check: "{{ {'type': 'tcp', 'host': ansible_host, 'port': frontend_port | default(5173) | int} }}"
+            - id: mongodb-port
+              criticality: 2
+              check: "{{ {'type': 'tcp', 'host': ansible_host, 'port': mongodb_port | default(27017) | int} }}"
+
+- name: Assemble the Minibus resource manifest from deployed addresses
+  ansible.builtin.set_fact:
+    expo_config_manifest:
+      apiVersion: expo-it/v1
+      source_id: "{{ expo_config_source_id }}"
+      systems: "{{ expo_config_manifest.systems + expo_systems }}"
+      services: "{{ expo_config_manifest.services + expo_services }}"

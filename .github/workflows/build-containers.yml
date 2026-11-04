@@ -1,0 +1,51 @@
+name: Build containers
+
+on: workflow_dispatch
+
+env:
+  registry: ghcr.io/uadelaide
+  container-path: ./containers
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build_image_and_notify:
+    strategy:
+      fail-fast: false
+      matrix:
+        container:
+          - name: bank_heist
+            context: ./containers/swift_bank/database/
+            dockerfile: ./containers/swift_bank/database/Dockerfile
+            runner: "ubuntu-latest"
+
+          # - name: caldera_agent
+          #   context: ./containers/caldera_agent
+          #   dockerfile: ./containers/caldera_agent/Dockerfile
+          #   runner: "ubuntu-latest"
+
+    runs-on: ${{ matrix.container.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Package container
+        uses: ./.github/actions/build-container
+        with:
+          registry: ${{ env.registry }}
+          container-name: ${{ matrix.container.name }}
+          context: ${{ matrix.container.context }}
+          dockerfile: ${{ matrix.container.dockerfile }}
+          username: ${{ github.actor }}
+          ghcr-token: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Discord Notification
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          title: ${{ github.workflow }}
+          description: "Container **${{ matrix.container.name }}** built from branch `${{ github.ref_name }}`"
+          username: GitHub Actions

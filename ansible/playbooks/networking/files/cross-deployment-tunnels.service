@@ -1,0 +1,13 @@
+[Unit]
+Description=Cross-deployment GRE tunnels and group VRFs
+After=network-online.target
+Wants=network-online.target
+Before=frr.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/local/sbin/cross_deployment_tunnels.py apply
+
+[Install]
+WantedBy=multi-user.target

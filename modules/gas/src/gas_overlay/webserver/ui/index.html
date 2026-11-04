@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gas System Monitor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <div class="page">
+
+    <div class="header">
+      <div>
+        <p class="small-title">CYBERLAB GAS SUBSYSTEM</p>
+        <h1>Gas System Monitor</h1>
+        <p class="subtitle">
+          Live monitoring page for gas supply and power support status
+        </p>
+      </div>
+
+      <div class="live-box">
+        <span class="green-dot"></span>
+        <span>System Running</span>
+      </div>
+    </div>
+
+
+    <div class="main-grid">
+
+      <div class="card big-status-card">
+        <h2>Gas Status</h2>
+        <p id="statusText" class="status online">ONLINE</p>
+        <p class="hint">Current gas subsystem state</p>
+      </div>
+
+      <div class="card">
+        <h2>Gas Supply Level</h2>
+        <p class="main-number">
+          <span id="gasValue">--</span> / 100
+        </p>
+
+        <div class="bar-background">
+          <div id="gasBar" class="bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Power Output</h2>
+        <p class="main-number">
+          <span id="powerGenerated">--</span> kW
+        </p>
+
+        <div class="bar-background">
+          <div id="powerBar" class="bar-fill blue-fill"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Heartbeat</h2>
+        <p class="main-number">
+          #<span id="sequence">--</span>
+        </p>
+        <p class="hint">Backend response counter</p>
+      </div>
+
+    </div>
+
+
+    <div class="middle-grid">
+
+      <div class="card reason-card">
+        <h2>System Reason</h2>
+        <p id="reasonText">
+          Waiting for gas system data...
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Operating Mode</h2>
+
+        <div class="row">
+          <span>Mode</span>
+          <b>Automatic</b>
+        </div>
+
+        <div class="row">
+          <span>Input</span>
+          <b>Simulated Gas Data</b>
+        </div>
+
+        <div class="row">
+          <span>Target</span>
+          <b>Power Subsystem</b>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Communication</h2>
+
+        <div class="row">
+          <span>Direct Communication</span>
+          <b class="green-text">Ready</b>
+        </div>
+
+        <div class="row">
+          <span>Kafka Record Layer</span>
+          <b class="yellow-text">Planned</b>
+        </div>
+
+        <div class="row">
+          <span>Message Format</span>
+          <b>Status Update</b>
+        </div>
+      </div>
+
+    </div>
+
+
+    <div class="button-area">
+      <button onclick="simulateGas()">Simulate Gas Input</button>
+      <button onclick="setGasStatus('online')">Set Online</button>
+      <button onclick="setGasStatus('degraded')">Set Degraded</button>
+      <button onclick="setGasStatus('offline')">Set Offline</button>
+      <button onclick="recoverGas()">Recover</button>
+      <button class="red-button" onclick="powerDown()">Power Down Event</button>
+    </div>
+
+
+    <div class="card event-card">
+      <div class="event-header">
+        <h2>Recent System Events</h2>
+        <span>Latest activity from gas subsystem</span>
+      </div>
+
+      <ul id="eventList">
+        <li>Waiting for system events...</li>
+      </ul>
+    </div>
+
+
+    <div class="card debug-card">
+      <details>
+        <summary>Technical Debug Messages</summary>
+
+        <div class="debug-grid">
+
+          <div class="debug-box">
+            <h3>Heartbeat Message</h3>
+            <pre id="heartbeatMessage"></pre>
+          </div>
+
+          <div class="debug-box">
+            <h3>Component State Message</h3>
+            <pre id="stateMessage"></pre>
+          </div>
+
+          <div class="debug-box">
+            <h3>Generation Update Message</h3>
+            <pre id="generationMessage"></pre>
+          </div>
+
+          <div class="debug-box">
+            <h3>Outgoing Alert Messages</h3>
+            <pre id="alertMessages"></pre>
+          </div>
+
+        </div>
+      </details>
+    </div>
+
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

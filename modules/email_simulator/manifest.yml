@@ -1,0 +1,10 @@
+version: 1.0
+kind: system
+
+dependencies:
+  package:
+    python3: latest
+    python3-pip: latest
+
+  installer:
+    github: latest

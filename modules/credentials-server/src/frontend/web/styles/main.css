@@ -1,0 +1,100 @@
+:root{
+    --main-font: "Roboto Mono", monospace;
+    --secondary-font: "Oxygen", sans-serif;
+    --bg-color: #ffffff;
+    --fg-color: #000000;
+    --accent-color: #101040;
+    --shadow-color: #e0e0e0;
+    --image-url: url(./images/day.jpg);
+    --title-size: 50px;
+    --font-size: 30px;
+	--button-fg: #ffffff;
+	--button-bg: #202080;
+	--accent-bg: #000070;
+	--button-hover: #101070;
+};
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-color: #101040;
+        --fg-color: #ffffff;
+        --accent-bg: #4040a0;
+        --button-hover: #303090;
+    }
+}
+html {
+    font-family: var(--main-font);
+}
+
+.button {
+    cursor: not-allowed;
+    height: 1em;
+    background-color: #7979c9 !important;
+}
+
+.active {
+    cursor: pointer !important;
+    background-color: var(--button-bg);
+}
+
+button, .button{
+    background-color: var(--button-bg);
+    color: var(--button-fg);
+    border: 0;
+    padding: 1em;
+    border-radius: 0.5em;
+    transition-duration: 300ms;
+    font-family: var(--main-font);
+}
+
+button:hover, active:hover{
+    background-color: var(--button-hover);
+    transition-duration: 300ms;
+}
+
+button:active, active:active {
+    background-color: var(--accent-bg);
+    transition-duration: 300ms;
+}
+
+html {
+    overflow: hidden;
+}
+
+main {
+    height: 80vh;
+    width: 80vw;
+    display: flex;
+    padding: 10vh 10vw;
+}
+
+div#form {
+    width: 30%;
+    height: 60%;
+    margin: auto;
+    text-align: center;
+}
+
+div#form label {
+    margin: 1em;
+    font-size: 1.5em;
+}
+
+div#form input {
+    margin: 1em;
+    padding: 1em;
+    border: 0;
+    background-color: var(--shadow-color);
+    border-radius: 0.5em;
+    font-size: 1em;
+}
+
+div#form button {
+    margin: 0.5em;
+    margin-bottom: 2em;
+    font-size: 1em;
+}
+
+div#form a {
+    font-size: 0.75em;
+}

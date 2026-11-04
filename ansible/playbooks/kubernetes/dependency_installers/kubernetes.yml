@@ -1,0 +1,10 @@
+---
+- name: Install kubernetes for Amazon 2 instance
+  when: os_user == "ec2-user"
+  become: yes
+  ansible.builtin.shell: "sudo amazon-linux-extras enable selinux-ng && sudo yum clean metadata && sudo yum install -y selinux-policy-targeted"
+
+- name: Install iscsi for Amazon 2 instance
+  when: os_user == "ec2-user"
+  become: yes
+  ansible.builtin.shell: "sudo yum install iscsi-initiator-utils -y"

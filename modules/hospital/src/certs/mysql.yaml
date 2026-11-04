@@ -1,0 +1,35 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mysql
+  namespace: applications
+spec:
+  secretName: mysql-server-certs
+  duration: 87660h # 10y
+  renewBefore: 360h # 15d
+  isCA: false
+  privateKey:
+    size: 2048
+    algorithm: RSA
+    encoding: PKCS1
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
+  subject:
+    organizations:
+      - mysql
+  commonName: mysql
+  dnsNames:
+    - localhost
+    - 127.0.0.1
+    - mariadb
+    - mariadb-primary
+    - mariadb-primary.mysql.applications.svc.cluster.local
+    - mariadb-headless.applications.svc.cluster.local
+    - mariadb-secondary
+    - mariadb-secondary.applications.svc.cluster.local
+  issuerRef:
+    name: ca-issuer
+    kind: Issuer
+    group: cert-manager.io

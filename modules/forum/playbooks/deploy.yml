@@ -1,0 +1,9 @@
+- name: Run forum container
+  ansible.builtin.command:
+    cmd: docker compose up -d --build
+    chdir: "{{ repo_folder }}/src/"
+
+- name: Show forum deployment URL
+  ansible.builtin.debug:
+    msg:
+      - "Forum UI: http://{{ ansible_host }}:8080"

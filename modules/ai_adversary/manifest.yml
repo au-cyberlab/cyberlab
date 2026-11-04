@@ -1,0 +1,16 @@
+version: 1.0
+kind: system
+dependencies:
+  installer:
+    docker: latest
+    github: latest
+
+  package:
+    curl: latest
+    git: latest
+    docker.io: latest
+    python3.11: latest
+    python3.11-venv: latest
+    python3-pip: latest
+    nmap: latest
+    hydra: latest

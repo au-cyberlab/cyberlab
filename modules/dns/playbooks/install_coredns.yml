@@ -1,0 +1,14 @@
+# Installs CoreDNS as /usr/bin/coredns. Also used by the cross-deployment
+# router, so both sides run the same version.
+- name: Download CoreDNS
+  ansible.builtin.shell:
+    cmd: curl -LO https://github.com/coredns/coredns/releases/download/v{{ coredns_version }}/coredns_{{ coredns_version }}_linux_amd64.tgz && tar -xzf coredns_{{ coredns_version }}_linux_amd64.tgz
+  vars:
+    coredns_version: 1.12.4
+
+- name: Move CoreDNS
+  ansible.builtin.copy:
+    src: ./coredns
+    dest: /usr/bin/coredns
+    remote_src: true
+    mode: "0755"

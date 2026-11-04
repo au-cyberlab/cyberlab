@@ -1,0 +1,71 @@
+---
+- name: Install kubernetes for Amazon 2 instance
+  when: os_user == "ec2-user"
+  become: yes
+  ansible.builtin.shell: "sudo amazon-linux-extras enable selinux-ng && sudo yum clean metadata && sudo yum install -y selinux-policy-targeted"
+
+- name: Install iscsi for Amazon 2 instance
+  when: os_user == "ec2-user"
+  become: yes
+  ansible.builtin.shell: "sudo yum install iscsi-initiator-utils -y"
+
+- name: Install Kubernetes
+  when: "'master' in role"
+  ansible.builtin.shell: "curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version | default('v1.34.7+k3s1') }} sh -"
+
+- name: Create ~/.kube directory on master
+  when: "'master' in role"
+  ansible.builtin.file:
+    path: /home/{{ os_user }}/.kube
+    state: directory
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+
+- name: Add KUBECONFIG environment variable to .bashrc
+  when: "'master' in role"
+  ansible.builtin.lineinfile:
+    path: /home/{{ os_user }}/.bashrc
+    line: export KUBECONFIG=~/.kube/config
+
+- name: Change the ownership of the k3s file
+  when: "'master' in role"
+  become: yes
+  ansible.builtin.file:
+    path: /etc/rancher/k3s/k3s.yaml
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+
+- name: Copy k3s file to ~/.kube/config
+  when: "'master' in role"
+  ansible.builtin.copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    remote_src: true
+    dest: /home/{{ os_user }}/.kube/config
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Copy sops-age-secret.yaml file
+  when: "'master' in role"
+  ansible.builtin.copy:
+    src: "/home/{{ hostvars['ansible_machine']['os_user'] }}/sops-age-secret.yaml"
+    dest: /home/{{ os_user }}/.kube/sops-age-secret.yaml
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Get Node Token
+  when: "'master' in role"
+  become: yes
+  ansible.builtin.shell: "cat /var/lib/rancher/k3s/server/node-token"
+  register: node_token
+
+- name: Save Node Token
+  when: "'master' in role"
+  ansible.builtin.set_fact:
+    node_token: "{{ node_token.stdout }}"
+
+- name: Set worker nodes list
+  when: "'master' in role"
+  ansible.builtin.set_fact:
+    worker_nodes: []

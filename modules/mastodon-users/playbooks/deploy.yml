@@ -1,0 +1,5 @@
+- name: Install mastodon
+  ansible.builtin.include_tasks: install.yml
+  when:
+    - '"master" == role'
+    - users is defined

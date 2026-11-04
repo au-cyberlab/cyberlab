@@ -1,0 +1,22 @@
+---
+- name: Get keys for the environment
+  ansible.builtin.find:
+    paths: /etc/coredns/keys
+    patterns: "K{{ env }}.+*.key"
+  register: public_keys
+- name: Create file for dnssec config
+  ansible.builtin.lineinfile:
+    line: "dnssec {"
+    create: true
+    path: "/etc/coredns/conf/{{ env }}.conf"
+- name: Write keys to config
+  ansible.builtin.lineinfile:
+    line: "key file {{ item.path.replace('.key', '') }}"
+    insertafter: EOF
+    path: "/etc/coredns/conf/{{ env }}.conf"
+  loop: "{{ public_keys.files }}"
+- name: Close bracket
+  ansible.builtin.lineinfile:
+    line: "}"
+    insertafter: EOF
+    path: "/etc/coredns/conf/{{ env }}.conf"

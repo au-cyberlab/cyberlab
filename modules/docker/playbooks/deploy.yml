@@ -1,0 +1,62 @@
+---
+- name: Create keyrings directory for Docker
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  when: "'ubuntu' in os or 'debian' in os"
+
+- name: Install Docker APT GPG key
+  ansible.builtin.shell: |
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
+  args:
+    creates: /etc/apt/keyrings/docker.gpg
+    executable: /bin/bash
+  when: "'ubuntu' in os or 'debian' in os"
+
+- name: Add Docker APT repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.list
+    content: |
+      deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable
+    mode: "0644"
+  when: "'ubuntu' in os or 'debian' in os"
+
+- name: Add plugin manager for fedora
+  ansible.builtin.dnf:
+    name: dnf-plugins-core
+    state: present
+  when: "'fedora' in os"
+
+- name: Add docker repository for fedora
+  ansible.builtin.shell:
+    cmd: sudo dnf config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
+  when: "'fedora' in os"
+
+- name: Update cache for Docker repository
+  ansible.builtin.package:
+    update_cache: true
+
+- name: Install Docker engine and compose plugin
+  ansible.builtin.package:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+
+- name: Start and enable docker service
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Add runtime user to docker group
+  ansible.builtin.user:
+    name: "{{ os_user }}"
+    groups: docker
+    append: true

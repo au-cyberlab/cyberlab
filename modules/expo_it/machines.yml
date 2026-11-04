@@ -1,0 +1,9 @@
+server:
+  name: server
+  role: server
+  count: 1
+  size: 20
+  os:
+    image: ubuntu-22.04
+  type:
+    aws: t3.small

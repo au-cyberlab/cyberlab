@@ -1,0 +1,5 @@
+# Ansible template for WireGuard interface fragment
+[Interface]
+Address = {{ hostvars['main_jumpbox']['vpn']['vpn_server_ip'] }}/16
+ListenPort = 51820
+PrivateKey = {{ server_private_key.content | b64decode | trim }}

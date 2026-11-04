@@ -1,0 +1,102 @@
+---
+- name: Startup commands
+  hosts: main_jumpbox
+
+  tasks:
+    - name: Create user {{ env_user }}
+      become: yes
+      ansible.builtin.user:
+        name: '{{ env_user }}'
+        create_home: yes
+        shell: /bin/bash
+        password_lock: true
+
+    - name: Create .ssh file
+      become: yes
+      ansible.builtin.file:
+        path: /home/{{ env_user }}/.ssh
+        state: directory
+        owner: '{{ env_user }}'
+        group: '{{ env_user }}'
+
+    - name: Push environment ssh key to new user
+      become: yes
+      ansible.builtin.copy:
+        src: ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+        dest: /home/{{ env_user }}/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+        owner: '{{ env_user }}'
+        group: '{{ env_user }}'
+        mode: '0600'
+
+    - name: Push ansible ssh key to new user
+      become: yes
+      ansible.builtin.copy:
+        src: ~/.ssh/{{ hostvars['ansible_machine']['ansible_ssh_key'] }}
+        dest: /home/{{ env_user }}/.ssh/{{ hostvars['ansible_machine']['ansible_ssh_key'] }}
+        owner: '{{ env_user }}'
+        group: '{{ env_user }}'
+        mode: '0600'
+
+    - name: Push environment ssh key to default user
+      become: yes
+      ansible.builtin.copy:
+        src: ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+        dest: /home/{{ os_user }}/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+        owner: '{{ os_user }}'
+        group: '{{ os_user }}'
+        mode: '0600'
+
+    - name: Push ansible ssh key to default user
+      become: yes
+      ansible.builtin.copy:
+        src: ~/.ssh/{{ hostvars['ansible_machine']['ansible_ssh_key'] }}
+        dest: /home/{{ os_user }}/.ssh/{{ hostvars['ansible_machine']['ansible_ssh_key'] }}
+        owner: '{{ os_user }}'
+        group: '{{ os_user }}'
+        mode: '0600'
+
+    - name: write authorized keys file
+      become: yes
+      ansible.builtin.lineinfile:
+        path: /home/{{ env_user }}/.ssh/authorized_keys
+        line: "{{ hostvars['ansible_machine']['main_jump_user_pub_ssh'] }}"
+        create: yes
+        owner: '{{ env_user }}'
+        group: '{{ env_user }}'
+        mode: '0600'
+
+    - name: Add env to mapping
+      become: yes
+      ansible.builtin.lineinfile:
+        path: /etc/cyberlab/mappings
+        line: "{{ env_user}} {{ hostvars['local_jumpbox']['other_ip'] }} {{ os_user }}  /home/{{ env_user }}/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }} VNC:{{ vnc_port }}"
+
+    - name: Add ssh config file to main user
+      become: yes
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.ssh/config
+        state: touch
+        owner: '{{ os_user }}'
+        group: '{{ os_user }}'
+        mode: '0600'
+
+    - name: Add ssh config
+      become: yes
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ hostvars['ansible_machine']['ssh_subnet'] | join(' ') }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+            User {{ os_user }}
+            StrictHostKeyChecking no
+
+          Host {{ hostvars['local_jumpbox']['other_ip'] }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+            User {{ os_user }}
+            StrictHostKeyChecking no
+
+          Host {{ hostvars['ansible_machine']['ansible_host'] }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['ansible_ssh_key'] }}
+            User {{ os_user }}
+            StrictHostKeyChecking no

@@ -1,0 +1,8 @@
+---
+- name: Wait for dependency to finish
+  ansible.builtin.wait_for:
+    path: /home/{{ os_user }}/{{ item }}
+    state: present
+    timeout: "{{ time }}"
+  vars:
+    time: 1200

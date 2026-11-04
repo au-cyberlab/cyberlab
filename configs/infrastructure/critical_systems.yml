@@ -1,0 +1,34 @@
+labs:
+  power:
+    systems:
+      - system: power_system
+        patch:
+          expo_it_config: latest
+        config:
+          environment_vars:
+            expo_config_profile:
+              - power_system
+              - ssh
+            expo_config_source_id: "cyberlab-power_system-system"
+  battery:
+    systems:
+      - system: battery
+        patch:
+          expo_it_config: latest
+        config:
+          environment_vars:
+            expo_config_profile:
+              - battery
+              - ssh
+            expo_config_source_id: "cyberlab-battery-system"
+  gas:
+    systems:
+      - system: gas
+        patch:
+          expo_it_config: latest
+        config:
+          environment_vars:
+            expo_config_profile:
+              - gas
+              - ssh
+            expo_config_source_id: "cyberlab-gas-system"

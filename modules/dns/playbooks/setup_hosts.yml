@@ -1,0 +1,19 @@
+- name: Clean out preexisting hosts.txt
+  ansible.builtin.file:
+    path: "./hosts.txt"
+    state: absent
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+- name: Create hosts.txt
+  ansible.builtin.lineinfile:
+    path: "./hosts.txt"
+    create: true
+    line: "=======HOSTS======="
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+- name: Add uris to config
+  ansible.builtin.include_tasks:
+    file: ./aws_config.yml
+  loop: "{{ groups['all'] }}"
+  loop_control:
+    loop_var: host

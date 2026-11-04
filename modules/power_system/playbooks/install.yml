@@ -1,0 +1,206 @@
+- name: Render Power System runtime configuration
+  ansible.builtin.template:
+    src: templates/config.yaml.j2
+    dest: "{{ repo_folder }}/src/config.yaml"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Stop existing Power System compose stack
+  ansible.builtin.command:
+    cmd: docker compose down --remove-orphans
+    chdir: "{{ repo_folder }}/src"
+  register: power_system_compose_down
+  changed_when: "'Removing' in power_system_compose_down.stdout or 'Stopping' in power_system_compose_down.stdout"
+  failed_when: power_system_compose_down.rc != 0
+
+- name: Build and start Power System compose stack
+  ansible.builtin.command:
+    cmd: docker compose up -d --build
+    chdir: "{{ repo_folder }}/src"
+  register: power_system_compose_up
+  changed_when: "'Started' in power_system_compose_up.stdout or 'Recreated' in power_system_compose_up.stdout or 'Built' in power_system_compose_up.stdout"
+
+- name: Wait for Power System service port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ power_system_port }}"
+    delay: 2
+    timeout: 120
+
+- name: Verify Power System health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ power_system_port }}/api/v1/health"
+    method: GET
+    return_content: true
+    status_code: 200
+  register: power_system_health
+  retries: 10
+  delay: 3
+  until:
+    - power_system_health.status == 200
+    - power_system_health.json.status == "ok"
+
+- name: Confirm Power System health reports deployed policy
+  ansible.builtin.assert:
+    that:
+      - power_system_health.json.integration_contract_version == "power-system/v1"
+      - power_system_health.json.dispatch_policy.id == (power_system_dispatch_policy_id | default(power_system_default_dispatch_policy_id))
+      - power_system_health.json.dispatch_policy.battery_min_soc_pct == (power_system_dispatch_battery_min_soc_pct | default(power_system_default_dispatch_battery_min_soc_pct))
+    fail_msg: "Power System health endpoint does not match the rendered deployment policy."
+
+- name: Verify Power System integration contract endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ power_system_port }}/api/v1/contract"
+    method: GET
+    return_content: true
+    status_code: 200
+  register: power_system_contract
+
+- name: Confirm latest Power System contract channels are available
+  ansible.builtin.assert:
+    that:
+      - power_system_contract.json.contractVersion == "power-system/v1"
+      - power_system_contract.json.components.power0.channels.DispatchPolicyId.access == "readOnly"
+      - power_system_contract.json.components.power0.channels.WaterTelemetryQuality.access == "readOnly"
+      - power_system_contract.json.components.power0.channels.WaterSourceAgeMs.unit == "ms"
+      - power_system_contract.json.components.power0.channels.DispatchAckState.access == "readOnly"
+      - power_system_contract.json.components.battery0.channels.OperatingState.access == "readWrite"
+      - power_system_contract.json.components.battery0.channels.ChargeProtectionActive.type == "boolean"
+      - power_system_contract.json.components.battery0.channels.ChargeProtectionMinPct.unit == "%"
+      - power_system_contract.json.components.battery0.channels.ChargeRecoveryPct.unit == "%"
+      - power_system_contract.json.components.battery0.channels.Reason.type == "string"
+    fail_msg: "Power System contract endpoint is missing the latest deployment-test channels."
+
+- name: Run optional Power System smoke test
+  when:
+    - power_system_run_smoke_test | default(false) | bool
+  block:
+    - name: Submit smoke subsystem telemetry through JSON-RPC
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ power_system_port }}/jsonrpc"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          id: smoke-current-data
+          method: currentData
+          params:
+            water0/Status: ONLINE
+            water0/AvailablePowerKw: 60
+            water0/Faulted: false
+            gas0/Status: ONLINE
+            gas0/AvailablePowerKw: 50
+            gas0/Faulted: false
+            battery0/Status: ONLINE
+            battery0/OperatingState: standby
+            battery0/StateOfChargePct: 80
+            battery0/AvailableDischargeKw: 30
+            battery0/AvailableChargeKw: 10
+            battery0/SupportAvailable: true
+            battery0/ChargeProtectionActive: false
+            battery0/ChargeProtectionMinPct: 20
+            battery0/ChargeRecoveryPct: 60
+            battery0/Reason: smoke telemetry
+            battery0/Faulted: false
+        status_code: 200
+      register: power_system_current_data
+
+    - name: Confirm smoke telemetry was accepted through JSON-RPC
+      ansible.builtin.assert:
+        that:
+          - "'water0' in power_system_current_data.json.result.updatedComponents"
+          - "'gas0' in power_system_current_data.json.result.updatedComponents"
+          - "'battery0' in power_system_current_data.json.result.updatedComponents"
+        fail_msg: "Power System did not accept smoke telemetry through JSON-RPC currentData."
+
+    - name: Trigger smoke controller cycle through JSON-RPC
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ power_system_port }}/jsonrpc"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          id: smoke-power-tick
+          method: componentJsonApi
+          params:
+            componentId: power0
+            payload:
+              method: tick
+              params: {}
+        status_code: 200
+      register: power_system_tick
+
+    - name: Confirm smoke controller mode is valid
+      ansible.builtin.assert:
+        that:
+          - power_system_tick.json.result.channels.Mode in power_system_valid_modes
+          - power_system_tick.json.result.channels.DispatchPolicyId == (power_system_dispatch_policy_id | default(power_system_default_dispatch_policy_id))
+          - power_system_tick.json.result.channels.DispatchAckState in power_system_valid_ack_states
+          - power_system_tick.json.result.channels.WaterTelemetryQuality == "GOOD"
+          - power_system_tick.json.result.channels.GasTelemetryQuality == "GOOD"
+          - power_system_tick.json.result.channels.BatteryTelemetryQuality == "GOOD"
+          - power_system_tick.json.result.channels.WaterSourceAgeMs is defined
+          - power_system_tick.json.result.channels.GasSourceAgeMs is defined
+          - power_system_tick.json.result.channels.BatterySourceAgeMs is defined
+        fail_msg: "Unexpected Power System mode: {{ power_system_tick.json.result.channels.Mode | default('missing') }}"
+
+    - name: Acknowledge smoke water dispatch request
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ power_system_port }}/jsonrpc"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          id: smoke-water-ack
+          method: componentJsonApi
+          params:
+            componentId: water0
+            payload:
+              method: ackDispatch
+              params:
+                dispatchRequestId: "{{ power_system_tick.json.result.channels.DispatchRequestId }}"
+                status: ACCEPTED
+        status_code: 200
+      register: power_system_water_ack
+
+    - name: Confirm smoke water acknowledgement is tracked
+      ansible.builtin.assert:
+        that:
+          - power_system_water_ack.json.result.acknowledged
+          - power_system_water_ack.json.result.channels.WaterDispatchAckState == "ACCEPTED"
+          - power_system_water_ack.json.result.channels.DispatchAckState == "PARTIAL"
+        fail_msg: "Power System did not track the smoke water dispatch acknowledgement."
+
+    - name: Acknowledge smoke gas dispatch request
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ power_system_port }}/jsonrpc"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          id: smoke-gas-ack
+          method: componentJsonApi
+          params:
+            componentId: gas0
+            payload:
+              method: ackDispatch
+              params:
+                dispatchRequestId: "{{ power_system_tick.json.result.channels.DispatchRequestId }}"
+                status: ACCEPTED
+        status_code: 200
+      register: power_system_gas_ack
+
+    - name: Confirm smoke dispatch acknowledgement lifecycle completes
+      ansible.builtin.assert:
+        that:
+          - power_system_gas_ack.json.result.acknowledged
+          - power_system_gas_ack.json.result.channels.GasDispatchAckState == "ACCEPTED"
+          - power_system_gas_ack.json.result.channels.DispatchAckState == "ACCEPTED"
+        fail_msg: "Power System did not complete the smoke dispatch acknowledgement lifecycle."
+
+- name: Show Power System deployment URLs
+  ansible.builtin.debug:
+    msg:
+      - "Power System health: http://{{ ansible_host }}:{{ power_system_port }}/api/v1/health"
+      - "Power System dashboard: http://{{ ansible_host }}:{{ power_system_port }}/dashboard"

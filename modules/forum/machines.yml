@@ -1,0 +1,8 @@
+server:
+  name: server
+  role: server
+  size: 40
+  os:
+    image: ubuntu-22.04
+  type:
+    aws: t3.medium

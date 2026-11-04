@@ -1,0 +1,15 @@
+---
+- name: Unban users
+  hosts: main_jumpbox
+  connection: ssh
+  vars:
+    users:
+      - cyberlab-Wasabi1092
+  tasks:
+    - name: Remove user
+      ansible.builtin.user:
+        name: "{{ item }}"
+        shell: /bin/bash
+        state: present
+      become: true
+      loop: "{{ users }}"

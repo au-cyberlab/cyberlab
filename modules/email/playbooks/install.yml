@@ -1,0 +1,306 @@
+---
+- name: Add hostname to /etc/hosts for local resolution
+  lineinfile:
+    path: /etc/hosts
+    line: "127.0.0.1 {{ main_uri }}.mail"
+    state: present
+
+- name: Set umask
+  shell: umask 0022
+  changed_when: false
+
+- name: Clone Mailcow repository
+  git:
+    repo: https://github.com/mailcow/mailcow-dockerized
+    dest: "{{ mailcow_install_dir }}"
+    version: master
+  become: yes
+
+- name: Reset SSH connection to apply group changes
+  meta: reset_connection
+  when: user_modified is changed
+
+- name: Change ownership of mailcow directory
+  file:
+    path: "{{ mailcow_install_dir }}"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    recurse: yes
+
+- name: Add mailcow directory to git safe.directory
+  command: git config --global --add safe.directory {{ mailcow_install_dir }}
+  become: yes
+  become_user: "{{ os_user }}"
+
+- name: Test Docker access
+  command: docker ps
+  become: yes
+  become_user: "{{ os_user }}"
+  register: docker_ps_output
+  changed_when: false
+  failed_when: false
+
+- name: Display Docker ps output
+  debug:
+    msg:
+      - "Docker ps command output:"
+      - "{{ docker_ps_output.stdout_lines }}"
+      - "Return code: {{ docker_ps_output.rc }}"
+
+- name: Display Docker status
+  debug:
+    msg: "✓ Docker is running successfully!"
+  when: docker_ps_output.rc == 0
+
+- name: Pause if Docker failed
+  pause:
+    prompt: "Docker test FAILED! Error: {{ docker_ps_output.stderr }}. Press Enter to abort or Ctrl+C then 'C' to continue anyway..."
+  when: docker_ps_output.rc != 0
+
+- name: Verify Docker is responding
+  fail:
+    msg: "Docker is not responding correctly. Please check Docker installation."
+  when: docker_ps_output.rc != 0
+
+- name: Generate mailcow configuration
+  shell: |
+    printf '%s\n\n1\n' "{{ main_uri }}.mail" | ./generate_config.sh
+  args:
+    chdir: "{{ mailcow_install_dir }}"
+    creates: "{{ mailcow_install_dir }}/mailcow.conf"
+
+- name: Configure SKIP_UNBOUND_HEALTHCHECK in mailcow.conf
+  lineinfile:
+    path: "{{ mailcow_install_dir }}/mailcow.conf"
+    regexp: "^SKIP_UNBOUND_HEALTHCHECK=.*"
+    line: "SKIP_UNBOUND_HEALTHCHECK=y"
+    state: present
+
+- name: Configure SKIP_LETS_ENCRYPT in mailcow.conf
+  lineinfile:
+    path: "{{ mailcow_install_dir }}/mailcow.conf"
+    regexp: "^SKIP_LETS_ENCRYPT=.*"
+    line: "SKIP_LETS_ENCRYPT=y"
+    state: present
+
+- name: Configure ADDITIONAL_SAN in mailcow.conf
+  lineinfile:
+    path: "{{ mailcow_install_dir }}/mailcow.conf"
+    regexp: "^ADDITIONAL_SAN=*"
+    line: "ADDITIONAL_SAN=*.mail"
+    state: present
+
+- name: Configure SKIP_HTTP_VERIFICATION in mailcow.conf
+  lineinfile:
+    path: "{{ mailcow_install_dir }}/mailcow.conf"
+    regexp: "^SKIP_HTTP_VERIFICATION=.*"
+    line: "SKIP_HTTP_VERIFICATION=y"
+    state: present
+
+- name: Configure SKIP_CLAMD in mailcow.conf
+  lineinfile:
+    path: "{{ mailcow_install_dir }}/mailcow.conf"
+    regexp: "^SKIP_CLAMD=.*"
+    line: "SKIP_CLAMD=y"
+    state: present
+
+- name: Configure SKIP_FTS in mailcow.conf
+  lineinfile:
+    path: "{{ mailcow_install_dir }}/mailcow.conf"
+    regexp: "^SKIP_FTS=.*"
+    line: "SKIP_FTS=y"
+    state: present
+
+- name: Add forward zone to unbound.conf
+  ansible.builtin.blockinfile:
+    path: "{{ mailcow_install_dir }}/data/conf/unbound/unbound.conf"
+    insertafter: EOF
+    marker: ""
+    block: |
+      forward-zone:
+        name: "server.dns.lab"
+        forward-addr: {{ hostvars['dns_server']['ansible_host'] }}
+- name: Add docker-compose-override
+  ansible.builtin.blockinfile:
+    path: "{{ mailcow_install_dir }}/docker-compose.override.yml"
+    create: true
+    marker: ""
+    block: |
+      services:
+          clamd-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          rspamd-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          php-fpm-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          sogo-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          dovecot-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          postfix-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          nginx-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          acme-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          watchdog-mailcow:
+            environment:
+              - CHECK_UNBOUND=0
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+          dockerapi-mailcow:
+            dns:
+              - {{ hostvars['dns_server']['ansible_host'] }}
+
+- name: Push cert to machine
+  ansible.builtin.copy:
+    src: ~/mail/{{ inventory_hostname }}/cert.pem
+    dest: "{{ mailcow_install_dir }}/data/assets/ssl/cert.pem"
+    mode: 0600
+
+- name: Push key to machine
+  ansible.builtin.copy:
+    src: ~/mail/{{ inventory_hostname }}/key.pem
+    dest: "{{ mailcow_install_dir }}/data/assets/ssl/key.pem"
+    mode: 0600
+
+- name: Pull Docker images for Mailcow
+  command: docker compose pull
+  args:
+    chdir: "{{ mailcow_install_dir }}"
+  become: yes
+
+- name: Start Mailcow with Docker Compose
+  command: docker compose up -d
+  args:
+    chdir: "{{ mailcow_install_dir }}"
+  become: yes
+
+- name: Wait for MySQL container to be ready
+  shell: |
+    docker compose exec -T mysql-mailcow mysqladmin ping -h localhost
+  args:
+    chdir: "{{ mailcow_install_dir }}"
+  become: yes
+  register: mysql_ready
+  until: mysql_ready.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  failed_when: false
+
+- name: Generate API key
+  shell: openssl rand -hex 16
+  register: api_key_output
+  changed_when: false
+
+- name: Set API key variable
+  set_fact:
+    mailcow_api_key: "{{ api_key_output.stdout }}"
+
+- name: Save on ansible machine
+  ansible.builtin.lineinfile:
+    path: "~/api_key.txt"
+    create: true
+    line: "{{ api_key_output.stdout }}"
+  delegate_to: localhost
+
+- name: Get database password from mailcow.conf
+  shell: grep DBPASS {{ mailcow_install_dir }}/mailcow.conf | cut -d= -f2
+  register: db_password
+  changed_when: false
+
+- name: Insert API key into mailcow database
+  shell: |
+    docker compose exec -T mysql-mailcow mysql -umailcow -p{{ db_password.stdout }} mailcow -e "INSERT INTO api (api_key, active, allow_from, skip_ip_check) VALUES ('{{ mailcow_api_key }}', '1', '', '1');"
+  args:
+    chdir: "{{ mailcow_install_dir }}"
+  become: yes
+  register: api_insert
+  failed_when: false
+
+- name: Wait for Mailcow API to be ready
+  uri:
+    url: "https://{{ main_uri }}.mail/api/v1/get/status/containers"
+    method: GET
+    headers:
+      X-API-Key: "{{ mailcow_api_key }}"
+    validate_certs: no
+    status_code: 200
+  register: api_status
+  until: api_status.status == 200
+  retries: 30
+  delay: 10
+  failed_when: false
+
+- name: Create automatically generated domains
+  ansible.builtin.include_tasks:
+    file: domain_generation.yml
+  loop: "{{ hostvars['dns_server']['envs'] }}"
+  when:
+    - hostvars['dns_server']['envs'] is defined
+  loop_control:
+    loop_var: env
+
+- name: Restart Mailcow services
+  command: docker compose restart
+  args:
+    chdir: "{{ mailcow_install_dir }}"
+  become: yes
+
+- name: Write completion information to file
+  copy:
+    dest: "~/mailcow_installation.txt"
+    content: |
+      ================================================================
+      Mailcow installation and configuration completed!
+      ================================================================
+      Web interface: https://{{ main_uri }}.mail
+      API Key: {{ mailcow_api_key }}
+      ================================================================
+
+      Domain Configuration:
+        - Domain: {{ inventory_hostname.split('.')[0].split('_')[0] }}.mail
+        - Max Aliases: {{ domain_aliases }}
+        - Max Mailboxes: {{ domain_mailboxes }}
+        - Default Quota: {{ domain_defquota }} MB
+        - Max Quota: {{ domain_maxquota }} MB
+
+      ================================================================
+      IMPORTANT: Save this API key securely!
+      ================================================================
+
+      Installation Date: {{ ansible_date_time.iso8601 }}
+    mode: "0600"
+  become: no
+
+- name: Display completion message
+  debug:
+    msg:
+      - "================================================================"
+      - "Mailcow installation and configuration completed!"
+      - "================================================================"
+      - "Web interface: https://{{ main_uri }}.mail"
+      - "API Key: {{ mailcow_api_key }}"
+      - "================================================================"
+      - ""
+      - "Domain Configuration:"
+      - "  - Domain: {{ inventory_hostname.split('.')[0].split('_')[0] }}.mail"
+      - "  - Max Aliases: {{ domain_aliases }}"
+      - "  - Max Mailboxes: {{ domain_mailboxes }}"
+      - "  - Default Quota: {{ domain_defquota }} MB"
+      - "  - Max Quota: {{ domain_maxquota }} MB"
+      - ""
+      - "================================================================"
+      - "IMPORTANT: Save this API key securely!"
+      - "================================================================"
+      - ""
+      - "Installation Date: {{ ansible_date_time.iso8601 }}"

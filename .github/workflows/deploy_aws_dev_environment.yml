@@ -1,0 +1,119 @@
+name: Deploy dev AWS Environment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  Deploy-Dev-AWS-Env:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+
+      - name: Check CyberLab version
+        run: |
+          git fetch --tags --quiet
+
+          MAIN_VERSION=$(git describe --tags --abbrev=0 origin/main 2>/dev/null || true)
+
+          MERGE_BASE=$(git merge-base HEAD origin/main)
+          BRANCH_POINT_VERSION=$(git describe --tags --abbrev=0 "$MERGE_BASE" 2>/dev/null || true)
+
+          if [[ -z "$BRANCH_POINT_VERSION" ]]; then
+            BRANCH_POINT_VERSION="v0.1.0"
+          fi
+
+          echo "main branch version: $MAIN_VERSION"
+          echo "current branch version: $BRANCH_POINT_VERSION"
+
+          MAIN_MAJOR=$(echo "${MAIN_VERSION#v}" | cut -d. -f1)
+          BRANCH_MAJOR=$(echo "${BRANCH_POINT_VERSION#v}" | cut -d. -f1)
+
+          if [[ "$MAIN_MAJOR" != "$BRANCH_MAJOR" ]]; then
+            echo "::error title=Outdated code::Branch is running outdated code. Please rebase you branch onto main before trying to deploy again."
+            exit 1
+          fi
+
+      - name: AWS CLI Login
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ secrets.ROLE_TO_ASSUME }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ap-southeast-2
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.11
+          cache: 'pip'
+
+      - name: Install requirements
+        run: |
+          pip install -r ./src/backends/aws/requirements.txt
+          sudo apt install graphviz
+          curl -fsSL https://get.pulumi.com | sh -s -- --version 3.272.0
+          echo "$HOME/.pulumi/bin" >> "$GITHUB_PATH"
+
+      - name: Login Pulumi
+        run: pulumi login ${{ secrets.PULUMI_URL }}
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+
+      - name: Get branch name
+        id: workflow_branch
+        run: |
+          echo "branch=${GITHUB_REF##*/}" >> $GITHUB_OUTPUT
+          echo "branch_full=${GITHUB_REF}" >> $GITHUB_OUTPUT
+
+      - name: Deployment script
+        run: python3 -u ./src/backends/aws/GetVPCData.py
+        id: deployment
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          ACTION_RUNNER: ${{ github.actor }}
+          ACTION_RUNNER_ID: ${{ github.actor_id }}
+          WORKFLOW_BRANCH: ${{ steps.workflow_branch.outputs.branch}}
+          WORKFLOW_BRANCH_FULL: ${{ steps.workflow_branch.outputs.branch_full}}
+          JUMPBOX_PRIVATE_KEY: ${{ secrets.CYBERLAB_JUMPBOX_PRIVATE_KEY }}
+          JUMPBOX_ADMIN_PRIVATE_KEY: ${{ secrets.CYBERLAB_MAIN_JUMPBOX_ADMIN_PRIVATE_KEY }}
+          AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
+          CYBERLAB_WIRGUARD_KEY_SEED: ${{ secrets.CYBERLAB_WIRGUARD_KEY_SEED }}
+          PYTHONPATH: ./src/..
+          FLUX_TOKEN: ${{ secrets.FLUX_TOKEN }}
+          CLICOLOR_FORCE: 1
+
+      - name: Destroy if deployment error
+        if: ${{ failure() && steps.deployment.conclusion == 'failure' }}
+        run: python3 -u ./src/backends/aws/DestroyEnv.py
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          ACTION_RUNNER: ${{ github.actor }}
+          WORKFLOW_BRANCH: ${{ steps.workflow_branch.outputs.branch}}
+          PYTHONPATH: ./src/..
+
+      - name: Notice script
+        if: always()
+        run: python3 -u ./src/shared/send_notices.py
+        id: notice
+
+      - name: Upload Cluster Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: "Cluster Artifacts"
+          path: cluster.tar.gz
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: "Logs"
+          path: ./logs

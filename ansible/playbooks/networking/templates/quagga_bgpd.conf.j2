@@ -1,0 +1,13 @@
+! Ansible template for Quagga bgpd.conf
+router bgp {{ BGP_IDs[ansible_host] }}
+  bgp router-id {{ ansible_host }}
+{% for neighbour in neighbours %}
+  neighbor {{ neighbour }} remote-as {{ BGP_IDs[neighbour] }}
+  {{'neighbor ' ~ neighbour ~ ' next-hop-self' if neighbour in (next_hop_self | default([])) else ''}}
+{% endfor %}
+
+{% for network in networks %}
+  network {{ network }}
+{% endfor %}
+
+log file /var/log/quagga/bgpd.log

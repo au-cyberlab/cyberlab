@@ -1,0 +1,22 @@
+- name: Start Frontend and Backend via Docker Compose
+  ansible.builtin.shell: /usr/bin/docker compose up -d --build
+  become: yes
+  become_user: "{{ os_user }}"
+  args:
+    chdir: "{{ repo_folder }}/src"
+
+- name: Wait for backend model to be ready
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:5000/api/ready"
+    method: GET
+    return_content: yes
+    status_code: 200
+  register: water_backend_ready
+  until: water_backend_ready.json.ready | default(false)
+  retries: 30
+  delay: 2
+
+- name: Show Power System deployment URLs
+  ansible.builtin.debug:
+    msg:
+      - "Water System dashboard: http://{{ ansible_host }}:5173/"

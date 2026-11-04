@@ -1,0 +1,93 @@
+---
+- name: Setup modules
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Make relevant directories
+      ansible.builtin.file:
+        path: "/home/{{ os_user }}/ansible/playbooks/modules/{{ item }}"
+        state: directory
+      loop:
+        - setup
+        - system
+        - patch
+        - package
+
+    - name: Template all package playbooks
+      ansible.builtin.template:
+        src: "/home/{{ os_user }}/ansible/playbooks/modules/template/packages.yml.j2"
+        dest: "/home/{{ os_user }}/ansible/playbooks/modules/package/{{ group_name }}.yml"
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+      loop: "{{ systems }}"
+      loop_control:
+        loop_var: group_name
+
+    - name: Template all setup playbooks
+      ansible.builtin.template:
+        src: "/home/{{ os_user }}/ansible/playbooks/modules/template/installers.yml.j2"
+        dest: "/home/{{ os_user }}/ansible/playbooks/modules/setup/{{ group_name }}.yml"
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+      loop: "{{ systems }}"
+      loop_control:
+        loop_var: group_name
+
+    - name: Template all system playbooks
+      ansible.builtin.template:
+        src: "/home/{{ os_user }}/ansible/playbooks/modules/template/system.yml.j2"
+        dest: "/home/{{ os_user }}/ansible/playbooks/modules/system/{{ group_name }}.yml"
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+      loop: "{{ systems }}"
+      loop_control:
+        loop_var: group_name
+
+    - name: Template all patch playbooks
+      ansible.builtin.template:
+        src: "/home/{{ os_user }}/ansible/playbooks/modules/template/patches.yml.j2"
+        dest: "/home/{{ os_user }}/ansible/playbooks/modules/patch/{{ group_name }}.yml"
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+      loop: "{{ systems }}"
+      loop_control:
+        loop_var: group_name
+
+    - name: Create Deploy Script
+      ansible.builtin.copy:
+        dest: "/home/{{ os_user }}/ansible/playbooks/modules/deploy-all.sh"
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: 0755
+        content: |
+          mkdir ~/ansible/logs/{{ group }}
+          mkdir ~/ansible/done/{{ group }}
+          (nohup ansible-playbook ~/ansible/playbooks/modules/package/{{ group }}.yml > ~/ansible/logs/{{ group }}/packages.log 2>&1; touch ~/ansible/done/{{ group }}/packages.done) &
+          (nohup ansible-playbook ~/ansible/playbooks/modules/setup/{{ group }}.yml > ~/ansible/logs/{{ group }}/setup.log 2>&1; touch ~/ansible/done/{{ group }}/setup.done) &
+          (nohup ansible-playbook ~/ansible/playbooks/modules/system/{{ group }}.yml > ~/ansible/logs/{{ group }}/system.log 2>&1; touch ~/ansible/done/{{ group }}/system.done) &
+          (nohup ansible-playbook ~/ansible/playbooks/modules/patch/{{ group }}.yml > ~/ansible/logs/{{ group }}/patch.log 2>&1; touch ~/ansible/done/{{ group }}/patch.done) &
+          ansible localhost -m ansible.builtin.wait_for -a "path=/home/{{ os_user }}/ansible/done/{{ group }}/patch.done state=present timeout=1200"
+      vars:
+        group: dns_env
+
+    - name: Add rest of systems to deploy script
+      ansible.builtin.blockinfile:
+        path: "/home/{{ os_user }}/ansible/playbooks/modules/deploy-all.sh"
+        marker: ""
+        insertafter: EOF
+        content: |
+          mkdir ~/ansible/logs/{{ group }}
+          mkdir ~/ansible/done/{{ group }}
+          (nohup ansible-playbook ~/ansible/playbooks/modules/package/{{ group }}.yml > ~/ansible/logs/{{ group }}/packages.log 2>&1; touch ~/ansible/done/{{ group }}/packages.done) &
+          (nohup ansible-playbook ~/ansible/playbooks/modules/setup/{{ group }}.yml > ~/ansible/logs/{{ group }}/setup.log 2>&1; touch ~/ansible/done/{{ group }}/setup.done) &
+          (nohup ansible-playbook ~/ansible/playbooks/modules/system/{{ group }}.yml > ~/ansible/logs/{{ group }}/system.log 2>&1; touch ~/ansible/done/{{ group }}/system.done) &
+          (nohup ansible-playbook ~/ansible/playbooks/modules/patch/{{ group }}.yml > ~/ansible/logs/{{ group }}/patch.log 2>&1; touch ~/ansible/done/{{ group }}/patch.done) &
+      loop: "{{ systems }}"
+      loop_control:
+        loop_var: group
+      when:
+        group != "dns_env"
+
+    - name: Run deploy script
+      ansible.builtin.shell:
+        cmd: ~/ansible/playbooks/modules/deploy-all.sh

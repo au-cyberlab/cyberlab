@@ -1,0 +1,15 @@
+- name: Remove access to ansible
+  hosts: local_jumpbox
+
+  tasks:
+    - name: Remove ansible machine ssh key
+      become: yes
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.ssh/{{ hostvars['ansible_machine']['ansible_ssh_key'] }}
+        state: absent
+
+    - name: Remove ansible from ssh config
+      ansible.builtin.replace:
+        path: /home/{{ os_user }}/.ssh/config
+        regexp: '^Host 10\.0\.[0-9]{1,3}\.245[\s\S]*?(?=^Host |\Z)'
+        replace: ''

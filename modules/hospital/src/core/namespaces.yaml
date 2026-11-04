@@ -1,0 +1,23 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-customise
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: applications-storage
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: applications
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: longhorn-system

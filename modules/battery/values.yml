@@ -1,0 +1,23 @@
+environment_vars:
+  battery_port: 5000
+  battery_health_port: 5001
+  battery_initial_charge: 0
+  battery_max_charge: 100
+  battery_charge_rate: 20
+  battery_discharge_rate: 20
+  battery_support_power_kw: 80
+  battery_input_mode: realistic
+  battery_charge_protection_min_pct: 20
+  battery_charge_recovery_pct: 60
+
+ports:
+  dashboard:
+    port: 5000
+    service: http
+    protocol: tcp
+    machine: server
+  health:
+    port: 5001
+    service: http
+    protocol: tcp
+    machine: server

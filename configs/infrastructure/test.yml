@@ -1,0 +1,12 @@
+labs:
+  test:
+    systems:
+      - system: forum
+        patch:
+          example_patch: latest
+          expo_it_config: latest
+        config:
+          environment_vars:
+            expo_config_profile:
+              - ssh
+            expo_config_source_id: "cyberlab-forum-system"

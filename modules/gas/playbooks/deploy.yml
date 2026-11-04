@@ -1,0 +1,3 @@
+- name: Deploy Gas System
+  ansible.builtin.include_tasks: install.yml
+  when: "'server' == role"

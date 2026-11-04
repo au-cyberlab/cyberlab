@@ -1,0 +1,84 @@
+---
+- name: Setup ansible machine
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Create ssh config file
+      become: yes
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.ssh/config
+        state: touch
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: "0600"
+
+    - name: Add main jumpbox ssh config
+      become: yes
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ hostvars['main_jumpbox']['ansible_host'] }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['main_jump_ssh_key'] }}
+            User {{ hostvars['main_jumpbox']['os_user'] }}
+            StrictHostKeyChecking no
+
+    - name: Add Ansible machine ssh config
+      become: yes
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ ansible_host }}
+            IdentityFile ~/.ssh/{{ ansible_ssh_key }}
+            User {{ os_user }}
+            StrictHostKeyChecking no
+
+    - name: Add local jumpbox ssh config
+      become: yes
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ hostvars['local_jumpbox']['ansible_host'] }} {{ (hostvars['local_jumpbox']['uri'] | default([])) | map(attribute='name') | join(' ') }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+            User {{ hostvars['local_jumpbox']['os_user'] }}
+            StrictHostKeyChecking no
+
+    - name: Add edge routers ssh config
+      become: yes
+      loop: "{{ groups['edge_routers'] }}"
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ hostvars[item]['ansible_host'] }} {{ (hostvars[item]['uri'] | default([])) | map(attribute='name') | join(' ') }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+            User {{ hostvars[item]['os_user'] }}
+            StrictHostKeyChecking no
+
+    - name: Add configs for linux ssh
+      become: yes
+      when: '"windows" not in hostvars[item]["os"]'
+      loop: "{{ groups['clusters'] }}"
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ hostvars[item]['ansible_host'] }} {{ (hostvars[item]['uri'] | default([])) | map(attribute='name') | join(' ') }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['local_ssh_key'] }}
+            User {{ hostvars[item]['os_user'] }}
+            StrictHostKeyChecking no
+
+    - name: Add configs for windows ssh
+      become: yes
+      when: '"windows" in hostvars[item]["os"]'
+      loop: "{{ groups['clusters'] }}"
+      ansible.builtin.blockinfile:
+        path: /home/{{ os_user }}/.ssh/config
+        marker: ""
+        block: |
+          Host {{ hostvars[item]['ansible_host'] }} {{ (hostvars[item]['uri'] | default([])) | map(attribute='name') | join(' ') }}
+            IdentityFile ~/.ssh/{{ hostvars['ansible_machine']['rsa_ssh_key'] }}
+            User {{ hostvars[item]['os_user'] }}
+            StrictHostKeyChecking no

@@ -1,0 +1,140 @@
+---
+- name: Setup WireGuard VPN on main jumpbox
+  hosts: main_jumpbox
+  become: yes
+  tasks:
+    - name: Skip when VPN is disabled
+      when: hostvars['main_jumpbox']['vpn'] is not defined
+      ansible.builtin.meta: end_play
+
+    - name: Check whether WireGuard tools are installed
+      ansible.builtin.shell: command -v wg && command -v wg-quick
+      register: wireguard_installed
+      failed_when: false
+      changed_when: false
+
+    - name: Fail when WireGuard tools are not installed
+      when: wireguard_installed.rc != 0
+      ansible.builtin.fail:
+        msg: "WireGuard tools are not installed. Run networking/wireguard_install.yml before networking/wireguard_setup.yml."
+
+    - name: Write configured WireGuard server private key
+      when: hostvars['main_jumpbox']['vpn']['server_private_key'] is defined
+      ansible.builtin.copy:
+        content: "{{ hostvars['main_jumpbox']['vpn']['server_private_key'] }}\n"
+        dest: /etc/cyberlab/wireguard/server_private.key
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Write configured WireGuard server public key
+      when: hostvars['main_jumpbox']['vpn']['server_public_key'] is defined
+      ansible.builtin.copy:
+        content: "{{ hostvars['main_jumpbox']['vpn']['server_public_key'] }}\n"
+        dest: /etc/cyberlab/wireguard/server_public.key
+        owner: root
+        group: root
+        mode: "0600"
+    - name: Add public key
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/system/credentials-server.service
+        insertafter: "User={{ hostvars['ansible_machine']['os_user'] }}"
+        line: "Environment=\"WG_PUBKEY={{ hostvars['main_jumpbox']['vpn']['server_public_key'] }}\""
+      delegate_to: ansible_machine
+
+    - name: Setup multi-user vpn
+      ansible.builtin.include_tasks: wireguard_multi.yml
+      when: hostvars['ansible_machine']['config']['vpn'] is defined
+
+    - name: Add dns server
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/system/credentials-server.service
+        insertafter: "User={{ hostvars['ansible_machine']['os_user'] }}"
+        line: "Environment=\"WG_DNS={{ hostvars['dns_server']['ansible_host'] }}\""
+      delegate_to: ansible_machine
+
+    - name: Add allowed ips
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/system/credentials-server.service
+        insertafter: "User={{ hostvars['ansible_machine']['os_user'] }}"
+        line: "Environment=\"WG_ALLOWED={{ hostvars['main_jumpbox']['vpn']['peers'][0]['allowed_subnets'] | join(',') }}\""
+      delegate_to: ansible_machine
+
+    - name: Reload daemon
+      ansible.builtin.service:
+        daemon_reload: true
+      delegate_to: ansible_machine
+
+    - name: Restart credentials-server
+      ansible.builtin.service:
+        name: credentials-server
+        state: restarted
+      delegate_to: ansible_machine
+
+    - name: Create persistent WireGuard keypair
+      when: hostvars['main_jumpbox']['vpn']['server_private_key'] is not defined
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if [ ! -f /etc/cyberlab/wireguard/server_private.key ] || [ ! -f /etc/cyberlab/wireguard/server_public.key ]; then
+          umask 077
+          wg genkey | tee /etc/cyberlab/wireguard/server_private.key | wg pubkey > /etc/cyberlab/wireguard/server_public.key
+        fi
+      args:
+        creates: /etc/cyberlab/wireguard/server_public.key
+
+    - name: Read WireGuard server private key
+      ansible.builtin.slurp:
+        src: /etc/cyberlab/wireguard/server_private.key
+      register: server_private_key
+
+    - name: Create interface fragment
+      ansible.builtin.template:
+        src: templates/wg0.conf.j2
+        dest: /etc/cyberlab/wireguard/fragments/00-interface.conf
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Create peer fragment
+      ansible.builtin.template:
+        src: templates/wg0-peer.conf.j2
+        dest: "/etc/cyberlab/wireguard/fragments/10-{{ hostvars['main_jumpbox']['vpn']['peer_name'] }}.conf"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Zip generated user configs
+      ansible.builtin.shell:
+        cmd: zip -r /home/{{ hostvars['ansible_machine']['os_user'] }}/user_configs.zip wireguard-users
+        chdir: /tmp/credentials-server/src/
+      become: false
+      delegate_to: ansible_machine
+      when: hostvars['ansible_machine']['config']['vpn'] is defined
+
+    - name: Open WireGuard port in local firewall when possible
+      ansible.builtin.shell: |
+        if command -v firewall-cmd >/dev/null 2>&1; then
+          firewall-cmd --permanent --add-port=51820/udp
+          firewall-cmd --reload
+        elif command -v iptables >/dev/null 2>&1; then
+          iptables -C INPUT -p udp --dport 51820 -j ACCEPT || iptables -I INPUT -p udp --dport 51820 -j ACCEPT
+        fi
+      changed_when: false
+
+    - name: Render and reload WireGuard
+      ansible.builtin.command: /usr/local/bin/cyberlab-reload-wireguard.sh
+
+    - name: Reload wireguard interface
+      ansible.builtin.shell:
+        cmd: wg-quick down wg0 && wg-quick up wg0
+
+    - name: Show WireGuard status
+      ansible.builtin.shell: wg show
+      register: wg_status
+      failed_when: false
+      changed_when: false
+
+    - name: Display WireGuard status
+      ansible.builtin.debug:
+        var: wg_status.stdout_lines

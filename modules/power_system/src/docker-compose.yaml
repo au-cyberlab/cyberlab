@@ -1,0 +1,13 @@
+# NOTE: Run from the same directory as docker-compose.yaml.
+
+services:
+  power_system:
+    build:
+      context: ../../
+      dockerfile: ./power_system/src/Dockerfile
+    container_name: power_system
+    restart: unless-stopped
+    environment:
+      - LOG_LEVEL=INFO
+    ports:
+      - "9003:9003"

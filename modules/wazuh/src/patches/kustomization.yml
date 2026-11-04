@@ -1,0 +1,36 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ./config/wazuh
+- ./config/manager-rules.yml
+- ./config/manager-decoder.yml
+patches:
+- path: ./config/storage-class.yaml
+- path: ./config/indexer-resources.yaml
+- path: ./config/wazuh-resources.yaml
+- path: ./config/cluster-resources.yml
+- path: ./manager-config.yml
+- target:
+    kind: Service
+    name: dashboard
+    namespace: wazuh
+  patch: |
+    - op: replace
+      path: /spec/ports/0/port
+      value: 8443
+- target:
+    kind: Service
+    name: dashboard
+    namespace: wazuh
+  patch: |
+    - op: replace
+      path: /spec/ports/0/nodePort
+      value: 30000
+- target:
+    kind: Service
+    name: wazuh
+    namespace: wazuh
+  patch: |
+    - op: replace
+      path: /spec/ports/0/nodePort
+      value: 31000

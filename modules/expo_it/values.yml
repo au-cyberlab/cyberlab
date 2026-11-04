@@ -1,0 +1,72 @@
+# EXPO-IT defaults. Override these under the lab's config.environment_vars.
+# Exercise defaults are kept outside environment_vars so lab overrides replace them.
+# Supply deployment-specific S3 image details and bootstrap credentials in the lab config.
+# Required there: expo_s3_bucket, expo_s3_region, expo_s3_key, expo_s3_sha256,
+# expo_s3_image, expo_s3_access_key_id, expo_s3_secret_access_key,
+# expo_session_secret, expo_admin_email, and expo_admin_password.
+environment_vars:
+  expo_install_dir: /opt/expo-it
+
+exercise_defaults:
+  expo_scoring_starting_points: 50000
+  expo_scoring_penalties: {1: 2, 2: 5, 3: 7, 4: 11, 5: 15}
+  expo_phases:
+    - number: 0
+      time_range: Prepare your defenses
+      current: true
+    - number: 1
+      time_range: Red Team Attacks (Phase 1)
+      current: false
+    - number: 2
+      time_range: Red Team Attacks (Phase 2)
+      current: false
+    - number: 3
+      time_range: Red Team Attacks (Phase 3)
+      current: false
+    - number: 4
+      time_range: Game over
+      current: false
+  expo_pages:
+    home: {enabled: true, show_in_menu: true}
+    inbox: {enabled: true, show_in_menu: true}
+    credentials: {enabled: false, show_in_menu: false}
+    systems: {enabled: true, show_in_menu: true}
+    availability: {enabled: true, show_in_menu: true}
+    scoring: {enabled: true, show_in_menu: true}
+    scoring_table: {enabled: true, show_in_menu: true}
+    scoring_chart: {enabled: true, show_in_menu: true}
+    exercise: {enabled: false, show_in_menu: false}
+    rt_report: {enabled: false, show_in_menu: false}
+    progress: {enabled: false, show_in_menu: false}
+    collaboration: {enabled: false, show_in_menu: false}
+    ust: {enabled: false, show_in_menu: false}
+    reports: {enabled: false, show_in_menu: false}
+    scoring_capabilities: {enabled: false, show_in_menu: false}
+    help: {enabled: false, show_in_menu: false}
+  expo_teams:
+    - id: bt01
+      name: Blue Team 01
+      variables: {}
+    - id: bt02
+      name: Blue Team 02
+      variables: {}
+    - id: bt03
+      name: Blue Team 03
+      variables: {}
+  expo_example_users:
+    - email: bt01@example.com
+      team: bt01
+      password: BlueTeam01-Expo2026!
+    - email: bt02@example.com
+      team: bt02
+      password: BlueTeam02-Expo2026!
+    - email: bt03@example.com
+      team: bt03
+      password: BlueTeam03-Expo2026!
+
+ports:
+  web:
+    port: 8080
+    service: http
+    protocol: tcp
+    machine: server

@@ -1,0 +1,16 @@
+- name: Kick users
+  hosts: main_jumpbox
+  connection: ssh
+  serial: 1
+  become: true
+  vars:
+    to_kick:
+      - cyberlab-Wasabi1092
+  tasks:
+    - name: Kick users
+      ansible.builtin.shell:
+        cmd: "pkill -u {{ user }}"
+      loop: "{{ to_kick }}"
+      loop_control:
+        loop_var: user
+      ignore_errors: true

@@ -1,0 +1,7 @@
+environment_vars:
+  install_mail: false
+  country: AU
+  state: SA
+  location: Adelaide
+  org: CyberLab
+  ca: server.dns.lab

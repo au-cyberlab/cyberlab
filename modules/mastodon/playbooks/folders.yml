@@ -1,0 +1,21 @@
+- name: Make base config folder
+  ansible.builtin.file:
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/configs"
+    state: directory
+  become: false
+  delegate_to: main_jumpbox
+
+- name: Make base config folder
+  ansible.builtin.file:
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/configs"
+    state: directory
+  become: false
+  delegate_to: main_jumpbox
+
+- name: Make base config folder
+  ansible.builtin.file:
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/configs/{{ item.key }}"
+    state: directory
+  become: false
+  delegate_to: main_jumpbox
+  loop: "{{ users | dict2items }}"

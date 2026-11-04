@@ -1,0 +1,42 @@
+---
+- name: Install FRR
+  become: yes
+  ansible.builtin.shell:
+    cmd: sudo apt-get update && sudo apt install frr -y
+
+- name: Update FRR daemon config to enable bgp
+  become: yes
+  ansible.builtin.lineinfile:
+    path: /etc/frr/daemons
+    search_string: bgpd=no
+    line: bgpd=yes
+    state: present
+
+- name: Update FRR daemon config to enable zebra
+  become: yes
+  ansible.builtin.lineinfile:
+    path: /etc/frr/daemons
+    search_string: zebra=no
+    line: zebra=yes
+    insertbefore: '^bgpd=yes'
+    state: present
+
+- name: Generate FRR config
+  become: yes
+  ansible.builtin.template:
+    src: templates/frr_frr.conf.j2
+    dest: /etc/frr/frr.conf
+    owner: frr
+    group: frr
+    mode: '0644'
+
+- name: Start the FRR service
+  become: yes
+  ansible.builtin.shell: |
+    sudo systemctl restart frr
+
+# install frr
+# Update the /etc/frr/daemons file to have bgpd=yes and zebra=yes
+# create /etc/frr/bgpd.conf
+# create /etc/frr/zebra.conf
+# Run sudo systemctl start frr

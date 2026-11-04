@@ -1,0 +1,18 @@
+master: # machine
+  name: master # name of machine type
+  size: 60 # size of storage
+  count: 1 # number of machines of this type
+  role: master # role of machine, defaults to name of machine
+  os:
+    image: ubuntu-22.04 # what operating system to use
+  type:
+    aws: t3.xlarge # what instance type to use
+worker:
+  name: worker # name of instance type, goes <name>_1, <name>_2, if more than one
+  size: 60
+  count: 2 # optional, default 1
+  role: worker
+  os:
+    image: amazon-2
+  type:
+    aws: t3.xlarge # amazon instance type, saves the lookup (optional)

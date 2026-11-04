@@ -1,0 +1,17 @@
+- name: Debug User
+  ansible.builtin.debug:
+    var: usernames[num]
+
+- name: Create account
+  ansible.builtin.shell: (/usr/local/bin/kubectl exec -n applications {{ mastodon_web_pod.stdout }} -- bash -lc "export PATH=/opt/bitnami/ruby/bin:$PATH && source /opt/bitnami/scripts/mastodon-env.sh && cd /opt/bitnami/mastodon && RAILS_ENV=production ./bin/tootctl accounts create "{{ usernames[num] }}" --email="{{ usernames[num] }}@localhost" --confirmed --approve") | grep "New password" | awk '{print $3}'
+  args:
+    executable: /bin/bash
+  register: accounts
+
+- name: Create file on ansible machine with username
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    create: true
+    path: "/home/{{ hostvars['main_jumpbox']['os_user'] }}/configs/{{ group }}/user-{{ num }}.txt"
+    line: "{{ usernames[num] }}@localhost:{{ accounts.stdout }}"
+  delegate_to: main_jumpbox

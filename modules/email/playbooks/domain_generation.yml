@@ -1,0 +1,58 @@
+---
+- name: Create automatically generated domains
+  uri:
+    url: "https://{{ hostvars[inventory_hostname]['main_uri'] }}.mail/api/v1/add/domain"
+    method: POST
+    headers:
+      Content-Type: "application/json"
+      X-API-Key: "{{ mailcow_api_key }}"
+    body_format: json
+    body:
+      domain: "{{ item }}.{{ env }}.mail"
+      description: "MyDomain"
+      aliases: "{{ domain_aliases }}"
+      mailboxes: "{{ domain_mailboxes }}"
+      defquota: "{{ domain_defquota }}"
+      maxquota: "{{ domain_maxquota }}"
+      quota: "{{ domain_quota }}"
+      relay_all_recipients: "0"
+      backupmx: "0"
+      active: "1"
+    validate_certs: no
+    status_code: 200
+  register: domain_creation
+  failed_when: false
+  loop: "{{ hostvars[groups[env + '_env'][0]]['child_envs'] }}"
+
+
+- name: Display domain creation result
+  debug:
+    msg: "Domain creation result: {{ domain_creation.json }}"
+  when: domain_creation.json is defined
+
+- name: Create admin mailboxes via Mailcow API
+  uri:
+    url: "https://{{ hostvars[inventory_hostname]['main_uri'] }}.mail/api/v1/add/mailbox"
+    method: POST
+    headers:
+      Content-Type: "application/json"
+      X-API-Key: "{{ mailcow_api_key }}"
+    body_format: json
+    body:
+      active: "1"
+      domain: "{{ item }}.{{ env }}.mail"
+      local_part: "admin"
+      name: "{{ env }} {{ item }}_admin"
+      password: "{{ env }}_{{ item }}_mail"
+      password2: "{{ env }}_{{ item }}_mail"
+      quota: "{{ user_quota }}"
+    validate_certs: no
+    status_code: 200
+  register: env_mailbox_creation
+  failed_when: false
+  loop: "{{ hostvars[groups[env + '_env'][0]]['child_envs'] }}"
+
+- name: Display mailbox creation result
+  debug:
+    msg: "Mailbox creation result: {{ mailbox_creation.json }}"
+  when: mailbox_creation.json is defined

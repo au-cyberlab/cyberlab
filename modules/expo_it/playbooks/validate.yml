@@ -1,0 +1,103 @@
+- name: Load EXPO-IT module defaults
+  ansible.builtin.include_vars:
+    file: ../values.yml
+    name: expo_module_defaults
+
+- name: Use exercise defaults unless the deployment overrides them
+  ansible.builtin.set_fact:
+    expo_scoring_starting_points: "{{ expo_scoring_starting_points | default(expo_module_defaults.exercise_defaults.expo_scoring_starting_points) }}"
+    expo_scoring_penalties: "{{ expo_scoring_penalties | default(expo_module_defaults.exercise_defaults.expo_scoring_penalties) }}"
+    expo_phases: "{{ expo_phases | default(expo_module_defaults.exercise_defaults.expo_phases) }}"
+    expo_pages: "{{ expo_pages | default(expo_module_defaults.exercise_defaults.expo_pages) }}"
+    expo_teams: "{{ expo_teams | default(expo_module_defaults.exercise_defaults.expo_teams) }}"
+    expo_example_users: "{{ expo_example_users | default(expo_module_defaults.exercise_defaults.expo_example_users) }}"
+
+- name: Validate EXPO-IT S3 image archive
+  ansible.builtin.assert:
+    that:
+      - expo_s3_bucket | default('') is match('^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$')
+      - expo_s3_key | default('') is match('^[A-Za-z0-9][A-Za-z0-9!_./-]*[.]tar[.]gz$')
+      - expo_s3_region | default('') is match('^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$')
+      - expo_s3_sha256 | default('') is match('^[0-9a-f]{64}$')
+      - expo_s3_image | default('') is match('^expo-it:cyberlab-[0-9a-f]{40}$')
+    fail_msg: Set expo_s3_bucket, expo_s3_key, expo_s3_region, expo_s3_sha256, and expo_s3_image from the S3 publishing command.
+
+- name: Validate EXPO-IT S3 read credentials
+  ansible.builtin.assert:
+    that:
+      - expo_s3_access_key_id | default('', true) | string | trim | length > 0
+      - expo_s3_secret_access_key | default('', true) | string | trim | length > 0
+    fail_msg: Set expo_s3_access_key_id and expo_s3_secret_access_key in the EXPO-IT lab configuration.
+  no_log: true
+
+- name: Validate EXPO-IT bootstrap settings
+  ansible.builtin.assert:
+    that:
+      - expo_session_secret | default('') | string | length > 0
+      - "'\n' not in (expo_session_secret | default('') | string)"
+      - "'\r' not in (expo_session_secret | default('') | string)"
+      - expo_admin_email | default('') is match('^[^@\s]+@[^@\s]+$')
+      - expo_admin_password | default('') | string | length >= 12
+      - expo_admin_password | default('') | string | length <= 128
+      - "'\n' not in (expo_admin_password | default('') | string)"
+      - "'\r' not in (expo_admin_password | default('') | string)"
+    fail_msg: Set a session secret, valid admin email, and admin password of 12 to 128 characters without line breaks.
+
+- name: Validate EXPO-IT team list
+  ansible.builtin.assert:
+    that:
+      - expo_teams | default([]) is sequence
+      - expo_teams | default([]) is not string
+      - expo_teams | default([]) | length > 0
+    fail_msg: Define at least one expo_teams entry.
+
+- name: Validate optional EXPO-IT API key
+  ansible.builtin.assert:
+    that:
+      - "'\n' not in (expo_api_key | default('') | string)"
+      - "'\r' not in (expo_api_key | default('') | string)"
+    fail_msg: The EXPO-IT API key cannot contain line breaks.
+  no_log: true
+
+- name: Validate each EXPO-IT team
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.id | default('') is match('^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$')
+      - item.name | default('') is string
+      - item.name | default('') | trim | length > 0
+      - item.variables | default({}) is mapping
+      - item.variables | default({}) | dict2items | rejectattr('value', 'string') | list | length == 0
+      - item.variables | default({}) | dict2items | map(attribute='key') | reject('match', '^[a-z][a-z0-9_]{0,99}$') | list | length == 0
+      - item.variables | default({}) | dict2items | map(attribute='key') | intersect(['id', 'name', 'variables']) | length == 0
+    fail_msg: Each team needs a lowercase ID, name, and optional string variables with valid names.
+  loop: "{{ expo_teams }}"
+
+- name: Validate unique EXPO-IT team IDs
+  ansible.builtin.assert:
+    that:
+      - (expo_teams | map(attribute='id') | map('lower') | unique | list | length) == (expo_teams | length)
+    fail_msg: EXPO-IT team IDs must be unique, ignoring case.
+
+- name: Validate EXPO-IT example user list
+  ansible.builtin.assert:
+    that:
+      - expo_example_users is sequence
+      - expo_example_users is not string
+      - expo_example_users | map(attribute='email') | map('lower') | unique | list | length == expo_example_users | length
+      - expo_example_users | map(attribute='team') | unique | list | length == expo_example_users | length
+    fail_msg: EXPO-IT example users must have unique emails and one user per team.
+
+- name: Validate each EXPO-IT example user
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.email | default('') is match('^[^@\s]+@[^@\s]+$')
+      - item.email | lower != expo_admin_email | lower
+      - item.team | default('') in (expo_teams | map(attribute='id') | list)
+      - item.password | default('') is string
+      - item.password | default('') | length >= 12
+      - item.password | default('') | length <= 128
+    fail_msg: Each EXPO-IT example user needs a valid email, configured team, and password of 12 to 128 characters.
+  loop: "{{ expo_example_users }}"
+  no_log: true

@@ -1,0 +1,6 @@
+ports:
+  water:
+    port: 5173
+    service: http
+    protocol: tcp
+    machine: server

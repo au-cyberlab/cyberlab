@@ -1,0 +1,26 @@
+---
+- name: Wait for system to finish
+  hosts: ansible_machine
+  connection: local
+  tasks:
+    - name: Wait for system to finish installing
+      ansible.builtin.include_tasks:
+        file: ~/ansible/playbooks/dependency_wait.yml
+      loop:
+        - "ansible/done/{{ group_name }}/system.done"
+
+- name: Install Patches
+  hosts: {{ group_name }}
+  become: true
+  connection: ssh
+  tasks:
+{% if hostvars[groups[group_name][0]]['patches'] %}
+{% for patch in hostvars[groups[group_name][0]]['patches'] %}
+    - name: {{ patch }} setup
+      ansible.builtin.import_tasks: ~/modules/{{ patch }}/playbooks/deploy.yml
+{% endfor %}
+{% else %}
+    - name: Notice
+      ansible.builtin.debug:
+          msg: No patches found to install
+{% endif %}

@@ -1,0 +1,41 @@
+- name: Render Battery runtime configuration
+  ansible.builtin.template:
+    src: templates/config.yaml.j2
+    dest: "{{ repo_folder }}/src//config.yaml"
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    mode: "0644"
+
+- name: Stop existing Battery compose stack
+  ansible.builtin.command:
+    cmd: docker compose down --remove-orphans
+    chdir: "{{ repo_folder }}/src"
+  register: battery_compose_down
+  changed_when: "'Removing' in battery_compose_down.stdout or 'Stopping' in battery_compose_down.stdout"
+  failed_when: battery_compose_down.rc != 0
+
+- name: Build and start Battery compose stack
+  ansible.builtin.command:
+    cmd: docker compose up -d --build
+    chdir: "{{ repo_folder }}/src"
+  register: battery_compose_up
+  changed_when: "'Started' in battery_compose_up.stdout or 'Recreated' in battery_compose_up.stdout or 'Built' in battery_compose_up.stdout"
+
+- name: Wait for Battery UI port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ battery_port }}"
+    delay: 2
+    timeout: 120
+
+- name: Wait for Battery backend port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ battery_health_port }}"
+    delay: 2
+    timeout: 120
+
+- name: Show Battery deployment URLs
+  ansible.builtin.debug:
+    msg:
+      - "Battery UI: http://{{ ansible_host }}:{{ battery_port }}"

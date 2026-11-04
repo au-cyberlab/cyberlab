@@ -1,0 +1,65 @@
+- name: Add NVIDIA Container Toolkit GPG key
+  ansible.builtin.shell: |
+    curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | \
+      gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+  args:
+    creates: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+
+- name: Add NVIDIA Container Toolkit repo
+  ansible.builtin.shell: |
+    curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+      sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | \
+      tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+  args:
+    creates: /etc/apt/sources.list.d/nvidia-container-toolkit.list
+
+- name: Update apt cache (NVIDIA repo)
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: dist
+  become: true
+
+- name: Install NVIDIA Container Toolkit
+  ansible.builtin.apt:
+    name: nvidia-container-toolkit
+    state: present
+
+- name: Configure Docker to use NVIDIA runtime
+  ansible.builtin.shell: nvidia-ctk runtime configure --runtime=docker
+  changed_when: false
+
+- name: Restart Docker after NVIDIA runtime config
+  ansible.builtin.systemd:
+    name: docker
+    state: restarted
+
+- name: Install Ubuntu driver management tools
+  ansible.builtin.apt:
+    name:
+      - ubuntu-drivers-common
+    state: present
+    update_cache: true
+- name: Install NVIDIA GPU driver
+  ansible.builtin.shell: ubuntu-drivers --gpgpu install
+  args:
+    creates: /usr/bin/nvidia-smi
+
+- name: Reboot after NVIDIA driver install
+  ansible.builtin.reboot:
+    reboot_timeout: 900
+
+- name: Verify NVIDIA driver is working
+  ansible.builtin.command: nvidia-smi
+  register: nvidia_smi_result
+  changed_when: false
+
+- name: Show nvidia-smi output
+  ansible.builtin.debug:
+    var: nvidia_smi_result.stdout_lines
+
+- name: Verify Docker GPU access
+  ansible.builtin.shell: >
+    docker run --rm --gpus all nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04 nvidia-smi
+  register: docker_gpu_test
+  changed_when: false
+  become: true

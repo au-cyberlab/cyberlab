@@ -1,0 +1,32 @@
+- name: Prep wazuh-folder
+  ansible.builtin.file:
+    path: "~/wazuh_confs"
+    state: directory
+    force: true
+  delegate_to: localhost
+  become: false
+
+- name: Install wazuh
+  ansible.builtin.include_tasks:
+    file: install.yml
+  when: "'master' == role"
+
+- name: Set master name
+  ansible.builtin.set_fact:
+    wazuh_master: "{{ inventory_hostname }}"
+  when: "'master' == role"
+  delegate_to: localhost
+  delegate_facts: true
+
+- name: Install wazuh agents
+  ansible.builtin.include_tasks:
+    file: install_agents.yml
+    apply:
+      delegate_to: "{{ machine }}"
+      become: true
+  loop: "{{ groups['all'] }}"
+  loop_control:
+    loop_var: machine
+  when:
+    - "'main_jumpbox' != machine"
+    - "'master' == role"

@@ -1,0 +1,51 @@
+- name: Construct the system block
+  ansible.builtin.set_fact:
+    expo_systems:
+      - id: battery-system
+        display_name: Battery System
+        hostname: "{{ ansible_host }}"
+        team: "{{ expo_config_team_id | default('bt01') }}"
+        team_name: "{{ expo_config_team_name | default('Blue Team 01') }}"
+
+- name: Construct the services block
+  ansible.builtin.set_fact:
+    expo_services:
+      - id: battery-dashboard
+        display_name: Battery System dashboard
+        description: Battery System dashboard endpoint
+        system_id: battery-system
+        url: "http://{{ ansible_host }}:{{ battery_port | default(5000) }}/"
+        scoring:
+          components:
+            - id: http-health
+              criticality: 5
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:{{ battery_port | default(5000) }}/"
+                content_regex: '<p class="title">Battery Monitor</p>'
+            - id: tcp-port
+              criticality: 5
+              check: "{{ {'type': 'tcp', 'host': ansible_host, 'port': battery_port | default(5000) | int} }}"
+      - id: battery-health
+        display_name: Battery System health
+        description: Battery System health endpoint
+        system_id: battery-system
+        url: "http://{{ ansible_host }}:{{ battery_health_port | default(5001) }}/health"
+        scoring:
+          components:
+            - id: http-health
+              criticality: 5
+              check:
+                type: http
+                url: "http://{{ ansible_host }}:{{ battery_health_port | default(5001) }}/health"
+            - id: tcp-port
+              criticality: 5
+              check: "{{ {'type': 'tcp', 'host': ansible_host, 'port': battery_health_port | default(5001) | int} }}"
+
+- name: Assemble the Battery System resource manifest from deployed addresses
+  ansible.builtin.set_fact:
+    expo_config_manifest:
+      apiVersion: expo-it/v1
+      source_id: "{{ expo_config_source_id }}"
+      systems: "{{ expo_config_manifest.systems + expo_systems }}"
+      services: "{{ expo_config_manifest.services + expo_services }}"

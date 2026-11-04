@@ -1,0 +1,34 @@
+labs:
+  bus:
+    systems:
+      - system: minibus
+        name: foo
+      - system: traffic
+        name: bar
+  hospital:
+    EdgeRouter:
+      type:
+        aws: t3.xlarge
+    replicas: 2
+    systems:
+      - system: hospital # inside packages/ folder
+        name: foo
+
+  flinders:
+    systems:
+      - system: hospital
+        name: Flinders
+        replicas: 2
+        config:
+          name:
+          environment_vars:
+            email_client: true
+          machines:
+            master:
+              size: 200
+          ports:
+            server:
+              port: 9999
+              service: http
+              protocol: tcp
+              machine: master

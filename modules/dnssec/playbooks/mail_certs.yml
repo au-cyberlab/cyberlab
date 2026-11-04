@@ -1,0 +1,67 @@
+- name: Create hidden mail certs folder
+  ansible.builtin.file:
+    path: "/etc/coredns/mail/"
+    mode: 0777
+    state: directory
+- name: Create folder for each server
+  ansible.builtin.file:
+    path: "/etc/coredns/mail/{{ server }}"
+    mode: 0777
+    state: directory
+- name: Create mail certs folder on ansible_machine
+  ansible.builtin.file:
+    path: "/home/ec2-user/mail"
+    state: directory
+    mode: 0777
+  delegate_to: ansible_machine
+- name: Create subfolder for mail certs on ansible_machine
+  ansible.builtin.file:
+    path: "/home/ec2-user/mail/{{ server }}"
+    state: directory
+    mode: 0777
+  delegate_to: ansible_machine
+- name: Create Config for Signing
+  ansible.builtin.blockinfile:
+    marker: ""
+    path: "/etc/coredns/mail/{{ server }}/csr.conf"
+    create: true
+    block: |
+      [ req ]
+      default_bits       = 4096
+      distinguished_name = dn
+      req_extensions     = req_ext
+      prompt             = no
+
+      [ dn ]
+      CN = {{ main_uri }}.mail
+
+      [ req_ext ]
+      subjectAltName = @alt_names
+
+      [ alt_names ]
+      DNS.1 = server.dns.lab
+      DNS.2 = {{ main_uri }}.mail
+      IP.1  = {{ hostvars[server]['ansible_host'] }}
+      IP.2  = {{ hostvars[server]['ansible_facts']['all_ipv6_addresses'][0] }}
+- name: Create CSR
+  ansible.builtin.shell:
+    cmd: openssl req -new -newkey rsa:4096 -nodes -keyout key.pem -out server.csr -config ./csr.conf
+    chdir: "/etc/coredns/mail/{{ server }}"
+- name: Sign cert with CA
+  ansible.builtin.shell:
+    cmd: openssl x509 -req -in server.csr -CA ../../certs/ca.crt -CAkey ../../certs/ca-key.pem -CAcreateserial -out cert.pem -days 365 -sha256 -extensions req_ext -extfile ./csr.conf
+    chdir: "/etc/coredns/mail/{{ server }}"
+- name: Fetch mail cert from dns server
+  ansible.builtin.fetch:
+    src: "/etc/coredns/mail/{{ server }}/cert.pem"
+    dest: "~/mail/{{ server }}/cert.pem"
+    fail_on_missing: false
+    flat: yes
+  become: true
+- name: Fetch mail key from dns server
+  ansible.builtin.fetch:
+    src: "/etc/coredns/mail/{{ server }}/key.pem"
+    dest: "~/mail/{{ server }}/key.pem"
+    fail_on_missing: false
+    flat: yes
+  become: true

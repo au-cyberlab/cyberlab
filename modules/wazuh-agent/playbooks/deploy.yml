@@ -1,0 +1,50 @@
+- name: Add wazuh GPG key (ubuntu)
+  ansible.builtin.shell: bash -c 'curl -s https://packages.wazuh.com/key/GPG-KEY-WAZUH | gpg --no-default-keyring --keyring gnupg-ring:/usr/share/keyrings/wazuh.gpg --import && chmod 644 /usr/share/keyrings/wazuh.gpg'
+  when: "'ubuntu' == os_user"
+- name: Add wazuh GPG key (ec2)
+  ansible.builtin.shell: rpm --import https://packages.wazuh.com/key/GPG-KEY-WAZUH
+  when: "'ec2-user' == os_user"
+- name: Add repository (ubuntu)
+  ansible.builtin.shell: bash -c 'echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" | tee -a /etc/apt/sources.list.d/wazuh.list'
+  when: "'ubuntu' == os_user"
+- name: Add repository (ec2)
+  ansible.builtin.blockinfile:
+    path: /etc/yum.repos.d/wazuh.repo
+    create: true
+    marker: ""
+    block: |
+      [wazuh]
+      gpgcheck=1
+      gpgkey=https://packages.wazuh.com/key/GPG-KEY-WAZUH
+      enabled=1
+      name=EL-\$releasever - Wazuh
+      baseurl=https://packages.wazuh.com/4.x/yum/
+      protect=1
+  when: "'ec2-user' == os_user"
+- name: Install wazuh-agent (ubuntu)
+  ansible.builtin.apt:
+    name: wazuh-agent
+    update_cache: true
+  when: "'ubuntu' == os_user"
+  register: result
+  until: result.rc == 0
+  retries: 15
+  delay: 5
+  ignore_errors: true
+
+- name: Install wazuh-agent (ec2)
+  ansible.builtin.shell:
+    cmd: yum install wazuh-agent -y
+  when: "'ec2-user' == os_user"
+  register: result
+  until: result.rc == 0
+  retries: 15
+  delay: 5
+  ignore_errors: true
+
+- name: Start wazuh-agent service
+  ansible.builtin.systemd:
+    daemon_reload: true
+    enabled: true
+    name: wazuh-agent
+    state: stopped

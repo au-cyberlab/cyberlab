@@ -1,0 +1,15 @@
+[Unit]
+Description=Cyber Minibus Frontend (Vite Dev)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory={{ repo_folder }}/src/client
+EnvironmentFile={{ repo_folder }}/src/client/.env
+ExecStart=/usr/bin/npm run dev -- --host 0.0.0.0 --port {{ frontend_port }}
+Restart=always
+RestartSec=3
+User={{ os_user }}
+
+[Install]
+WantedBy=multi-user.target

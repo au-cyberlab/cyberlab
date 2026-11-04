@@ -1,0 +1,2 @@
+# yaml-language-server: $schema=http://json-schema.org/draft-07/schema#
+blank_issues_enabled: false

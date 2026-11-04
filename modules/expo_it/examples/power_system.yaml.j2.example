@@ -1,0 +1,27 @@
+apiVersion: expo-it/v1
+source_id: cyberlab-power-system
+systems:
+  - id: power-system
+    display_name: Power System
+    hostname: {{ expo_power_system_host | tojson }}
+    team: {{ expo_teams[0].id | tojson }}
+    team_name: {{ expo_teams[0].name | tojson }}
+services:
+  - id: power-dashboard
+    display_name: Power System dashboard
+    description: CyberLab Power System dashboard and health endpoint
+    system_id: power-system
+    url: {{ ('http://' ~ expo_power_system_host ~ ':' ~ expo_power_system_port ~ '/dashboard') | tojson }}
+    scoring:
+      components:
+        - id: http-health
+          criticality: 1
+          check:
+            type: http
+            url: {{ ('http://' ~ expo_power_system_host ~ ':' ~ expo_power_system_port ~ '/api/v1/health') | tojson }}
+        - id: tcp-port
+          criticality: 1
+          check:
+            type: tcp
+            host: {{ expo_power_system_host | tojson }}
+            port: {{ expo_power_system_port }}

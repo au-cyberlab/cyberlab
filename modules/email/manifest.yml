@@ -1,0 +1,13 @@
+version: 1.0
+kind: system
+dependencies:
+  installer:
+    docker: latest
+  package:
+    git: latest
+    openssl: latest
+    curl: latest
+    gawk: latest
+    coreutils: latest
+    grep: latest
+    jq: latest

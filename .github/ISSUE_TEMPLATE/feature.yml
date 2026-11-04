@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest or request a new feature
+labels: ["feature"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the feature
+      placeholder: An API endpoint to do X
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: It should be implemented because...
+      placeholder: It will allow Y that is needed for Z

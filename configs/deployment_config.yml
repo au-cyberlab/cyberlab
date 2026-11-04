@@ -1,0 +1,19 @@
+backend: aws
+
+aws_vpc:
+  name: expo
+
+dns: # dns settings
+  deploy: true # whether to deploy dns
+  dnssec: true # whether to include dnssec features
+
+environments:
+  folder: infrastructure
+  systems:
+    - forum
+    - web
+
+general:
+  auto_include: true # automatically include forgotten dependencies
+  no_missing_deps: false # if true, then shuts down the system if there are any missing system dependencies. takes priority over auto_include
+  log_level: debug

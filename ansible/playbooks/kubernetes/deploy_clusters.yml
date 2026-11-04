@@ -1,0 +1,144 @@
+---
+- name: Gather Facts
+  hosts: all, !ansible_machine, localhost
+  tasks:
+    - name: Gather Facts
+      ansible.builtin.debug:
+        msg: "Gathering facts for {{ ansible_host }}"
+
+- name: Setup kubernetes Master nodes
+  hosts: kubernetes
+  tasks:
+    - name: Install dependencies on all cluster nodes
+      ansible.builtin.include_tasks:
+        file: dependency_installers/kubernetes.yml
+    - name: Install Kubernetes
+      when: "'Master' in instance_role"
+      ansible.builtin.shell: "curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version | default('v1.34.7+k3s1') }} sh -"
+
+    - name: Create ~/.kube directory on Master
+      when: "'Master' in instance_role"
+      ansible.builtin.file:
+        path: /home/{{ os_user }}/.kube
+        state: directory
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+
+    - name: Add KUBECONFIG environment variable to .bashrc
+      when: "'Master' in instance_role"
+      ansible.builtin.lineinfile:
+        path: /home/{{ os_user }}/.bashrc
+        line: export KUBECONFIG=~/.kube/config
+
+    - name: Change the ownership of the k3s file
+      when: "'Master' in instance_role"
+      become: yes
+      ansible.builtin.file:
+        path: /etc/rancher/k3s/k3s.yaml
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+
+    - name: Copy k3s file to ~/.kube/config
+      when: "'Master' in instance_role"
+      ansible.builtin.copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        remote_src: true
+        dest: /home/{{ os_user }}/.kube/config
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: "0644"
+
+    - name: Copy sops-age-secret.yaml file
+      when: "'Master' in instance_role"
+      ansible.builtin.copy:
+        src: "/home/{{ hostvars['ansible_machine']['os_user'] }}/sops-age-secret.yaml"
+        dest: /home/{{ os_user }}/.kube/sops-age-secret.yaml
+        owner: "{{ os_user }}"
+        group: "{{ os_user }}"
+        mode: "0644"
+
+    - name: Get Node Token
+      when: "'Master' in instance_role"
+      become: yes
+      ansible.builtin.shell: "cat /var/lib/rancher/k3s/server/node-token"
+      register: node_token
+
+    - name: Save Node Token
+      when: "'Master' in instance_role"
+      ansible.builtin.set_fact:
+        node_token: "{{ node_token.stdout }}"
+
+    - name: Set worker nodes list
+      when: "'Master' in instance_role"
+      ansible.builtin.set_fact:
+        worker_nodes: []
+
+- name: Setup kubernetes worker Nodes
+  hosts: kubernetes
+  tasks:
+    - name: Install Kubernetes on Worker Nodes
+      when: "'Worker' in instance_role"
+      ansible.builtin.shell: "curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version | default('v1.34.7+k3s1') }} K3S_URL=https://{{ master_ip }}:6443 K3S_TOKEN={{ hostvars[hostvars[inventory_hostname]['master_instance']]['node_token'] }} sh -"
+
+    - name: Get hostname and add to master
+      when: "'Worker' in instance_role"
+      ansible.builtin.set_fact:
+        worker_nodes: "{{ hostvars[hostvars[inventory_hostname]['master_instance']]['worker_nodes'] + [ lookup('ansible.builtin.env', 'HOSTNAME') ] }}"
+      delegate_to: "{{ hostvars[inventory_hostname]['master_instance'] }}"
+
+- name: Finish Cluster Setup
+  hosts: kubernetes
+  tasks:
+    - name: Label unlabelled nodes as worker nodes
+      when:
+        - "'Master' in instance_role"
+        - "worker_nodes is defined"
+      loop: "{{ worker_nodes }}"
+      ansible.builtin.shell: "kubectl label node {{ item }} node-role.kubernetes.io/worker=worker"
+
+    - name: Get pkg for k9s
+      when:
+        - "'Master' in instance_role"
+        - "install_k9s"
+      ansible.builtin.get_url:
+        url: https://github.com/derailed/k9s/releases/download/v0.50.9/k9s_Linux_amd64.tar.gz
+        dest: /tmp/k9s_Linux_amd64.tar.gz
+        checksum: sha256:5e625efa26c3e14256cf29d242179b32129183b549937ec62d0ad9be1bfe2ca4
+
+    - name: Install k9s
+      become: yes
+      when:
+        - "'Master' in instance_role"
+        - "install_k9s"
+      ansible.builtin.unarchive:
+        src: /tmp/k9s_Linux_amd64.tar.gz
+        remote_src: yes
+        dest: /usr/local/bin/
+
+    - name: Install Flux
+      when:
+        - "'Master' in instance_role"
+        - "install_flux"
+      ansible.builtin.shell: curl -s https://fluxcd.io/install.sh | sudo bash
+
+    - name: Create flux-system namespace
+      when:
+        - "'Master' in instance_role"
+        - "auto_deploy"
+      ansible.builtin.shell: kubectl create namespace flux-system --kubeconfig /home/{{ os_user }}/.kube/config
+
+    - name: Apply sops_age_secret
+      when:
+        - "'Master' in instance_role"
+        - "auto_deploy"
+      ansible.builtin.shell: kubectl apply -f /home/{{ os_user }}/.kube/sops-age-secret.yaml
+
+    - name: run Flux
+      when:
+        - "'Master' in instance_role"
+        - "auto_deploy"
+        - "install_flux"
+      ansible.builtin.shell: flux bootstrap github --hostname=github.com --owner=UAdelaide --repository=CyberLab --branch={{ branch }} --reconcile=true --path=cluster/deploy --components-extra=image-reflector-controller,image-automation-controller --kubeconfig $KUBECONFIG --verbose
+      environment:
+        KUBECONFIG: /home/{{ os_user }}/.kube/config
+        GITHUB_TOKEN: "{{ github_token }}"

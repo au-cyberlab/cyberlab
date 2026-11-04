@@ -1,0 +1,8 @@
+apiVersion: expo-it/v1
+kind: VariableCatalogue
+teams:
+{% for team in expo_teams %}
+  - id: {{ team.id | tojson }}
+    name: {{ team.name | tojson }}
+    variables: {{ team.variables | default({}) | tojson }}
+{% endfor %}

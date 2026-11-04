@@ -1,0 +1,17 @@
+labs:
+  expo_it:
+    systems:
+      - system: expo_it
+        config:
+          environment_vars:
+            expo_s3_bucket: jakes-cyberlab-bucket
+            expo_s3_region: ap-southeast-2
+            expo_s3_key: expo-it/466a79fe4405e431ee1c8ef01a004bcac9c883b9/image.tar.gz
+            expo_s3_sha256: ebf68601e03da223c2584ddbc371bd6183efa0ec848aa6f6ba639235888e1e8b
+            expo_s3_image: expo-it:cyberlab-466a79fe4405e431ee1c8ef01a004bcac9c883b9
+            expo_s3_access_key_id: AWS_Access_key
+            expo_s3_secret_access_key: AWS_secret
+            expo_session_secret: mbWUJhGYDapJrf31_EK3_JzawmMg3sdkSGQMem583xZBASLT
+            expo_admin_password: 8TFJhkgSS5DORFgfbPeuqHnO-hP6iBTL
+            expo_api_key: o33zZI_JYMvs73LnSVlUmiMGQzGVraV-ZJruRzF3xHWFWfcL
+            expo_admin_email: admin@example.com

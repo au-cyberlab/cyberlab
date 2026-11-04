@@ -1,0 +1,8 @@
+version: 1.0
+kind: system
+dependencies:
+  installer:
+    kubernetes: latest
+    github: latest
+  patch:
+    mastodon-users: latest

@@ -1,0 +1,10 @@
+version: 1.0
+kind: NONE # system, patch, installer
+dependencies:
+  system:
+    # system dependencies go here
+  patch:
+    # patches go here
+  installer:
+    # installer dependencies go here
+  package: # stuff to install with apt, yum, dnf etc.

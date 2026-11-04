@@ -1,0 +1,54 @@
+- name: Get list of common names
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/karpathy/makemore/refs/heads/master/names.txt
+    owner: "{{ os_user }}"
+    group: "{{ os_user }}"
+    dest: "/home/{{os_user}}/names.txt"
+
+- name: Slurp file
+  ansible.builtin.slurp:
+    src: "/home/{{os_user}}/names.txt"
+  register: file
+
+- name: Convert file into list
+  ansible.builtin.set_fact:
+    names: "{{ (file.content | b64decode).split('\n') }}"
+
+- name: Set total user count
+  ansible.builtin.set_fact:
+    user_count: "{{ users.values() | sum }}"
+
+- name: Set user names if not already set
+  ansible.builtin.set_fact:
+    usernames: "{{ names | shuffle | batch(( user_count | default(1, true) )) | first }}"
+  when: user_count is defined or users['names'] is not defined or users['names'] | length == 0
+
+- name: Set user names if not already set
+  ansible.builtin.set_fact:
+    usernames: "{{ users['names'] }}"
+  when:
+    - users['count'] is not defined
+    - usernames is not defined
+
+- name: Wait for Mastodon web pod
+  ansible.builtin.shell: |
+    set -euo pipefail
+    for i in $(seq 1 60); do
+      POD=$(/usr/local/bin/kubectl get pods -n applications --field-selector=status.phase=Running -o name | grep '^pod/mastodon-web-' | head -1 | cut -d/ -f2 || true)
+      if [ -n "$POD" ]; then
+        echo "$POD"
+        exit 0
+      fi
+      sleep 10
+    done
+    echo "Mastodon web pod not ready" >&2
+    exit 1
+  args:
+    executable: /bin/bash
+  register: mastodon_web_pod
+  changed_when: false
+- name: Create accounts
+  ansible.builtin.include_tasks: create_accounts.yml
+  loop: "{{ users.keys() }}"
+  loop_control:
+    loop_var: group

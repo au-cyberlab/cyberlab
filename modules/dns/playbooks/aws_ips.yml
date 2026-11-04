@@ -1,0 +1,152 @@
+---
+- name: Set defaults for service and protocol
+  ansible.builtin.set_fact:
+    uris: "{{ hostvars[host]['uri'] | map('combine', {'service': 'http', 'protocol': 'tcp'}) | list }}"
+  when:
+    - hostvars[host]['uri'] is defined
+
+- name: Assign labs for non-routers
+  ansible.builtin.set_fact:
+    curr_lab: "{{ hostvars[host]['lab_name'] }}"
+  when:
+    - "'router' not in host"
+    - "'dns' not in host"
+    - hostvars[host]['lab_name'] is defined
+
+- name: Assign labs for routers
+  ansible.builtin.set_fact:
+    curr_lab: "{{ host.rsplit('_', 1)[0] }}"
+  when:
+    - "'router' in host"
+    - "'dns' not in host"
+- name: Assign machine name
+  ansible.builtin.set_fact:
+    curr_name: "{{ host.replace( labs + '_', '').lower() }}"
+  when:
+    - labs is defined
+    - "'router' not in host"
+    - "'dns' not in host"
+
+- name: Push SRV records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.{{ curr_lab }}.lab
+    line: "_{{ uri_item['service'] }}._{{ uri_item['protocol'] }}.{{ uri_item['name'] }}. 86400 IN SRV 10 5 {{ uri_item['port'] }} {{ curr_name }}.{{ curr_lab }}.lab."
+  when:
+    - host != 'dns_server'
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is defined
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Alternate SRV records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.lab
+    line: "_{{ uri_item['service'] }}._{{ uri_item['protocol'] }}.{{ uri_item['name'] }}. 86400 IN SRV 10 5 {{ uri_item['port'] }} {{ curr_name }}.{{ curr_lab }}.lab."
+  when:
+    - host != 'dns_server'
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is defined
+    - curr_lab is defined
+    - curr_lab not in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push labs A Records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.{{ curr_lab }}.lab
+    line: "{{ uri_item['name'].replace('.'+ curr_lab +'.lab', '') }} IN A {{ hostvars[ host ].ansible_host }}"
+  when:
+    - host != 'dns_server'
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is not defined
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Alternate A Records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.lab
+    line: "{{ uri_item['name'].replace('.lab', '') }} IN A {{ hostvars[ host ].ansible_host }}"
+  when:
+    - host != 'dns_server'
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is not defined
+    - curr_lab is not defined or curr_lab not in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Reverse records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: "/etc/coredns/zones/db.{{ hostvars['dns_server']['subnet'] }}.in-addr.arpa"
+    line: "{{ (hostvars[host]['ansible_host'] | split('.'))[3] }} IN PTR {{ uri_item['name'] }}."
+  when:
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is not defined
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+
+- name: Push Reverse ip6 records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: "/etc/coredns/zones/db.ip6.arpa"
+    line: "{{ hostvars[host]['ansible_facts']['all_ipv6_addresses'][0] | ansible.utils.ipaddr('revdns') | replace('.ip6.arpa.','') }} IN PTR {{ uri_item['name'] }}."
+  when:
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is not defined
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+  ignore_errors: true
+  register: result
+
+- name: Push labs AAAA Records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.{{ curr_lab }}.lab
+    line: "{{ uri_item['name'].replace('.'+ curr_lab +'.lab', '') }} IN AAAA {{ hostvars[ host ]['ansible_facts']['all_ipv6_addresses'][0] }}"
+  when:
+    - host != 'dns_server'
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is not defined
+    - curr_lab is defined
+    - curr_lab in uri_item['name']
+  loop: "{{ uris }}"
+  loop_control:
+    loop_var: uri_item
+  ignore_errors: true
+
+- name: Push Alternate AAAA Records
+  ansible.builtin.lineinfile:
+    insertafter: EOF
+    path: /etc/coredns/zones/db.lab
+    line: "{{ uri_item['name'].replace('.lab', '') }} IN AAAA {{ hostvars[ host ]['ansible_facts']['all_ipv6_addresses'][0] }}"
+  when:
+    - host != 'dns_server'
+    - host != 'ansible_machine'
+    - host != 'main_jumpbox'
+    - uri_item['port'] is not defined
+    - curr_lab is not defined or curr_lab not in uri_item['name']
+  loop: "{{ hostvars[host]['uri'] }}"
+  loop_control:
+    loop_var: uri_item
+  ignore_errors: true

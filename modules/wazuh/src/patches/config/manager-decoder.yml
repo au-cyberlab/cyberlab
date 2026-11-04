@@ -1,0 +1,23 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+   name: wazuh-manager-decoders
+   namespace: wazuh
+data:
+   cron_decoder.xml: | # example for decoding a cron service
+     <decoder name="cron-service">
+         <program_name>cron|CRON</program_name>
+     </decoder>
+
+     <decoder name="cron-service1">
+         <parent>cron-service</parent>
+         <regex type="pcre2">\((\w+)\) CMD \((.*?)\)$</regex>
+         <order>service_user, command</order>
+     </decoder>
+
+     <decoder name="cron-service1">
+         <parent>cron-service</parent>
+         <regex type="pcre2">\((\w+)\) INFO \(Skipping @(\w+) jobs .*?\)$</regex>
+         <order>service, message</order>
+     </decoder>
